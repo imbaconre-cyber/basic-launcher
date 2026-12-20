@@ -14,6 +14,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -68,6 +69,17 @@ public class SettingsPanel {
             prefs.setLargeIcons(index == 1);
             act.onSettingsChanged();
         })));
+        appearance.addView(divider());
+        appearance.addView(row("Icon Style", segmented(new String[]{"Default", "Dark", "Tinted"}, prefs.getIconStyle(), index -> {
+            prefs.setIconStyle(index);
+            act.onSettingsChanged();
+        })));
+        appearance.addView(divider());
+        LinearLayout glassWrap = new LinearLayout(ctx);
+        glassWrap.setOrientation(LinearLayout.VERTICAL);
+        glassWrap.setPadding(act.dp(10), act.dp(4), act.dp(10), act.dp(10));
+        glassWrap.addView(glassSliderBlock(), new LinearLayout.LayoutParams(MATCH, WRAP));
+        appearance.addView(glassWrap, new LinearLayout.LayoutParams(MATCH, WRAP));
         appearance.addView(divider());
         appearance.addView(row("Show App Labels", iosSwitch(prefs.showLabels(), value -> {
             prefs.setShowLabels(value);
@@ -202,12 +214,79 @@ public class SettingsPanel {
         // ---------------- ABOUT
         LinearLayout about = section(content, "ABOUT");
         TextView aboutText = new TextView(ctx);
-        aboutText.setText("Basic Launcher 2.0\nAn iOS-style home screen written from scratch: pages, dock, App Library, Spotlight search and these settings. No third-party libraries.");
+        aboutText.setText("Basic Launcher 2.2\nAn iOS 27-style home screen written from scratch: Liquid Glass with live backdrop blur, pages, dock, App Library, Spotlight search and these settings. No third-party libraries.");
         aboutText.setTextColor(act.secondaryLabelColor());
         aboutText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         aboutText.setLineSpacing(0f, 1.15f);
         aboutText.setPadding(act.dp(16), act.dp(12), act.dp(16), act.dp(14));
         about.addView(aboutText, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private LinearLayout glassSliderBlock() {
+        final Prefs prefs = act.prefs;
+        final LinearLayout block = new LinearLayout(ctx);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPadding(act.dp(14), act.dp(10), act.dp(14), act.dp(8));
+        block.setBackground(act.glassFor(block, 16));
+
+        LinearLayout top = new LinearLayout(ctx);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = new TextView(ctx);
+        t.setText("Liquid Glass");
+        t.setTextColor(act.labelColor());
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        top.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        final TextView value = new TextView(ctx);
+        value.setText(prefs.getGlassLevel() + "%");
+        value.setTextColor(act.secondaryLabelColor());
+        value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        top.addView(value);
+        block.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        SeekBar bar = new SeekBar(ctx);
+        bar.setMax(100);
+        bar.setProgress(prefs.getGlassLevel());
+        bar.setPadding(act.dp(2), act.dp(6), act.dp(2), act.dp(4));
+        bar.setProgressTintList(ColorStateList.valueOf(act.accentColor()));
+        bar.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(prefs.isDark() ? 0x40FFFFFF : 0x26000000));
+        bar.setSplitTrack(false);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                value.setText(progress + "%");
+                if (fromUser) {
+                    prefs.setGlassLevel(progress);
+                    block.invalidate();
+                    act.onGlassChanged();
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+        block.addView(bar, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        LinearLayout labels = new LinearLayout(ctx);
+        labels.setOrientation(LinearLayout.HORIZONTAL);
+        TextView clear = new TextView(ctx);
+        clear.setText("Ultraclear");
+        clear.setTextColor(act.secondaryLabelColor());
+        clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        labels.addView(clear, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        TextView tinted = new TextView(ctx);
+        tinted.setText("Tinted");
+        tinted.setTextColor(act.secondaryLabelColor());
+        tinted.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        labels.addView(tinted);
+        block.addView(labels, new LinearLayout.LayoutParams(MATCH, WRAP));
+        return block;
     }
 
     private LinearLayout section(LinearLayout content, String caption) {
@@ -289,10 +368,7 @@ public class SettingsPanel {
     private LinearLayout segmented(String[] options, int selected, IntFn onSelect) {
         LinearLayout seg = new LinearLayout(ctx);
         seg.setOrientation(LinearLayout.HORIZONTAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(act.dp(9));
-        bg.setColor(act.prefs.isDark() ? 0xFF2C2C2E : 0x1F767680);
-        seg.setBackground(bg);
+        seg.setBackground(act.glassFor(seg, 11));
         seg.setPadding(act.dp(2), act.dp(2), act.dp(2), act.dp(2));
 
         for (int i = 0; i < options.length; i++) {

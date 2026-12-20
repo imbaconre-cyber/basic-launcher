@@ -1,6 +1,7 @@
 package com.imbaconre.basiclauncher;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -8,6 +9,8 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -18,16 +21,16 @@ import android.graphics.drawable.Drawable;
 public class Drawables {
 
     public static final String[] WALLPAPER_NAMES = {
-            "Sky", "Sunset", "Ocean", "Aurora", "Midnight", "Bloom", "Graphite"
+            "Sky", "Dune", "Ocean", "Aurora", "Midnight", "Blush", "Graphite"
     };
 
     private static final int[][] WALLPAPERS = {
-            {0xFFA9D4FF, 0xFFC9C2FF, 0xFFFFD0E4}, // Sky
-            {0xFFFFB07A, 0xFFFF7A9C, 0xFF8A5CF6}, // Sunset
+            {0xFF8FC2FF, 0xFFBFDCFF, 0xFFEAF3FF}, // Sky (light)
+            {0xFFFFB36B, 0xFFFF8A65, 0xFFF6D365}, // Dune (warm sunset)
             {0xFF0B2C6B, 0xFF1E63C8, 0xFF55D6E8}, // Ocean
             {0xFF072B2E, 0xFF0F6B63, 0xFF7FE3C4}, // Aurora
-            {0xFF0A0A12, 0xFF1A1A3A, 0xFF3A2E7A}, // Midnight
-            {0xFFFFE1EC, 0xFFD9CCFF, 0xFFBFE3FF}, // Bloom
+            {0xFF0A0F1E, 0xFF16233F, 0xFF2E4A6B}, // Midnight
+            {0xFFFFDDE6, 0xFFFFE9D9, 0xFFFFF6EA}, // Blush (light)
             {0xFF1C1C1E, 0xFF2C2C2E, 0xFF48484A}  // Graphite
     };
 
@@ -101,11 +104,68 @@ public class Drawables {
         return count == 0 ? 0.5f : (sum / (float) count) / 255f;
     }
 
+    /** Continuous-curve squircle, like the iOS icon grid. */
+    public static Path squirclePath(float w, float h) {
+        Path path = new Path();
+        float cx = w / 2f;
+        float cy = h / 2f;
+        float rx = w / 2f;
+        float ry = h / 2f;
+        double n = 4.6;
+        int steps = 96;
+        for (int i = 0; i < steps; i++) {
+            double t = 2.0 * Math.PI * i / steps;
+            double ct = Math.cos(t);
+            double st = Math.sin(t);
+            float x = (float) (cx + rx * Math.signum(ct) * Math.pow(Math.abs(ct), 2.0 / n));
+            float y = (float) (cy + ry * Math.signum(st) * Math.pow(Math.abs(st), 2.0 / n));
+            if (i == 0) {
+                path.moveTo(x, y);
+            } else {
+                path.lineTo(x, y);
+            }
+        }
+        path.close();
+        return path;
+    }
+
+    /**
+     * Renders an app icon into a squircle bitmap with the iOS 26/27 glass finish:
+     * a soft top specular sheen and a thin inner edge highlight.
+     */
     public static Drawable roundIcon(Drawable inner, float radiusRatio) {
         if (inner == null) {
             return null;
         }
-        return new RoundedIconDrawable(inner, radiusRatio);
+        final int size = 144;
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+
+        inner.setBounds(0, 0, size, size);
+        inner.draw(canvas);
+
+        Path squircle = squirclePath(size, size);
+
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+        paint.setColor(Color.BLACK);
+        canvas.drawPath(squircle, paint);
+
+        // Top specular sheen (vertical light angle from above, as in iOS 27 icons)
+        paint.setXfermode(null);
+        paint.setShader(new LinearGradient(0, 0, 0, size,
+                new int[]{0x38FFFFFF, 0x0AFFFFFF, 0x00FFFFFF}, new float[]{0f, 0.38f, 0.7f},
+                Shader.TileMode.CLAMP));
+        canvas.drawPath(squircle, paint);
+
+        // Thin inner edge highlight
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(size * 0.016f);
+        paint.setColor(0x33FFFFFF);
+        canvas.drawPath(squircle, paint);
+
+        return new BitmapDrawable(Resources.getSystem(), out);
     }
 
     public static class RoundedIconDrawable extends Drawable {

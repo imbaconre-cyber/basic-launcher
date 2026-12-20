@@ -41,6 +41,24 @@ public class Prefs {
         sp.edit().putBoolean("dark", value).apply();
     }
 
+    /** 0 = ultraclear, 100 = fully tinted, 50 = iOS default. */
+    public int getGlassLevel() {
+        return sp.getInt("glass_level", 50);
+    }
+
+    public void setGlassLevel(int value) {
+        sp.edit().putInt("glass_level", Math.max(0, Math.min(100, value))).apply();
+    }
+
+    /** 0 = default, 1 = dark, 2 = tinted. */
+    public int getIconStyle() {
+        return sp.getInt("icon_style", 0);
+    }
+
+    public void setIconStyle(int value) {
+        sp.edit().putInt("icon_style", value).apply();
+    }
+
     public boolean isLargeIcons() {
         return sp.getBoolean("large_icons", false);
     }

@@ -10,11 +10,15 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Insets;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -127,6 +131,8 @@ public class MainActivity extends Activity {
 
     private final List<View> glassViews = new ArrayList<>();
     private final List<Integer> glassRadii = new ArrayList<>();
+    private final List<View> panelGlassViews = new ArrayList<>();
+    private Bitmap wallpaperBlurred;
 
     private final List<AppEntry> allApps = new ArrayList<>();
     private final Map<String, AppEntry> appIndex = new HashMap<>();
@@ -239,7 +245,7 @@ public class MainActivity extends Activity {
 
     private void applyInsets() {
         for (GridView grid : homeGrids) {
-            grid.setPadding(0, insetTop + dp(4), 0, insetBottom + dp(168));
+            applyGridMetrics(grid);
         }
         if (libraryContent != null) {
             libraryContent.setPadding(dp(14), insetTop + dp(8), dp(14), insetBottom + dp(28));
@@ -473,24 +479,27 @@ public class MainActivity extends Activity {
             enterJiggle();
             return true;
         });
-        bottomArea.addView(searchPill, new LinearLayout.LayoutParams(WRAP, WRAP));
 
         dotsRow = new LinearLayout(this);
         dotsRow.setOrientation(LinearLayout.HORIZONTAL);
         dotsRow.setGravity(Gravity.CENTER);
         dotsRow.setMinimumHeight(dp(18));
-        dotsRow.setPadding(0, dp(6), 0, dp(8));
+        dotsRow.setPadding(0, dp(2), 0, dp(6));
         dotsRow.setOnLongClickListener(v -> {
             enterJiggle();
             return true;
         });
         bottomArea.addView(dotsRow, new LinearLayout.LayoutParams(WRAP, WRAP));
 
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        pillLp.bottomMargin = dp(12);
+        bottomArea.addView(searchPill, pillLp);
+
         dockRow = new LinearLayout(this);
         dockRow.setOrientation(LinearLayout.HORIZONTAL);
         dockRow.setGravity(Gravity.CENTER_VERTICAL);
-        dockRow.setPadding(dp(10), dp(10), dp(10), dp(10));
-        registerGlass(dockRow, 34);
+        dockRow.setPadding(dp(12), dp(12), dp(12), dp(12));
+        registerGlass(dockRow, 38);
         dockRow.setOnLongClickListener(v -> {
             enterJiggle();
             return true;
@@ -545,7 +554,23 @@ public class MainActivity extends Activity {
             }
             return true;
         });
+        applyGridMetrics(grid);
         return grid;
+    }
+
+    /** Evenly distributes the six icon rows between the status bar and the dock, like iOS. */
+    private void applyGridMetrics(GridView grid) {
+        int icon = dp(prefs.isLargeIcons() ? 72 : 64);
+        boolean labels = prefs.showLabels() && !prefs.isLargeIcons();
+        int cell = icon + dp(12) + (labels ? dp(19) : 0);
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        int top = insetTop + dp(10);
+        int bottom = insetBottom + dp(172);
+        int avail = screenH - top - bottom;
+        int spacing = (avail - ROWS * cell) / Math.max(1, ROWS - 1);
+        spacing = Math.max(dp(8), Math.min(dp(38), spacing));
+        grid.setVerticalSpacing(spacing);
+        grid.setPadding(0, top, 0, bottom);
     }
 
     private void registerGlass(View view, int radiusDp) {
@@ -553,13 +578,56 @@ public class MainActivity extends Activity {
         glassRadii.add(radiusDp);
     }
 
-    private GradientDrawable glass(float radiusPx) {
-        boolean dark = prefs.isDark();
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                dark ? new int[]{0x992C2C2E, 0x731C1C1E} : new int[]{0x99FFFFFF, 0x73FFFFFF});
-        g.setCornerRadius(radiusPx);
-        g.setStroke(Math.max(1, dp(1)), dark ? 0x40FFFFFF : 0xCCFFFFFF);
-        return g;
+    private Drawable glass(View host, float radiusPx) {
+        return new Glass.Backdrop(host, wallpaperView, wallpaperBlurred, prefs, radiusPx, false);
+    }
+
+    private Drawable solidGlass(View host, float radiusPx) {
+        return new Glass.Backdrop(host, wallpaperView, wallpaperBlurred, prefs, radiusPx, true);
+    }
+
+    /** Glass for controls inside the Settings panel; tracked so scroll invalidates the backdrop. */
+    Drawable glassFor(View host, float radiusDp) {
+        if (!panelGlassViews.contains(host)) {
+            panelGlassViews.add(host);
+        }
+        return glass(host, dp(radiusDp));
+    }
+
+    private void invalidatePanelGlass() {
+        for (View v : panelGlassViews) {
+            v.invalidate();
+        }
+    }
+
+    /** Icon style: 0 = Default, 1 = Dark, 2 = Tinted. */
+    ColorFilter iconFilter() {
+        int style = prefs.getIconStyle();
+        if (style == 1) {
+            ColorMatrix m = new ColorMatrix();
+            m.setSaturation(0.5f);
+            ColorMatrix scale = new ColorMatrix(new float[]{
+                    0.62f, 0, 0, 0, 0,
+                    0, 0.62f, 0, 0, 0,
+                    0, 0, 0.62f, 0, 0,
+                    0, 0, 0, 1, 0
+            });
+            m.postConcat(scale);
+            return new ColorMatrixColorFilter(m);
+        }
+        if (style == 2) {
+            ColorMatrix m = new ColorMatrix();
+            m.setSaturation(0f);
+            ColorMatrix tint = new ColorMatrix(new float[]{
+                    0.12f, 0.12f, 0.12f, 0, 18,
+                    0.38f, 0.38f, 0.38f, 0, 38,
+                    0.92f, 0.92f, 0.92f, 0, 64,
+                    0, 0, 0, 1, 0
+            });
+            m.postConcat(tint);
+            return new ColorMatrixColorFilter(m);
+        }
+        return null;
     }
 
     private GradientDrawable rounded(int color, float radiusPx) {
@@ -651,7 +719,7 @@ public class MainActivity extends Activity {
             return;
         }
         boolean blurHome = spotlightOpen || folderOpen || contextOpen;
-        boolean blurWallpaper = blurHome || libraryBlurActive;
+        boolean blurWallpaper = blurHome || libraryBlurActive || settingsOpen;
         wallpaperView.setRenderEffect(blurWallpaper
                 ? RenderEffect.createBlurEffect(dp(26), dp(26), Shader.TileMode.CLAMP) : null);
         homeLayer.setRenderEffect(blurHome
@@ -841,7 +909,8 @@ public class MainActivity extends Activity {
             FrameLayout slot = new FrameLayout(this);
             ImageView icon = new ImageView(this);
             icon.setImageDrawable(entry.icon);
-            slot.addView(icon, new FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER));
+            icon.setColorFilter(iconFilter());
+            slot.addView(icon, new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER));
             attachPressScale(slot);
             slot.setOnClickListener(v -> {
                 if (!jiggleMode) {
@@ -854,7 +923,7 @@ public class MainActivity extends Activity {
                 }
                 return true;
             });
-            dockRow.addView(slot, new LinearLayout.LayoutParams(0, dp(60), 1f));
+            dockRow.addView(slot, new LinearLayout.LayoutParams(0, dp(62), 1f));
         }
     }
 
@@ -934,7 +1003,20 @@ public class MainActivity extends Activity {
 
     void applyAppearance() {
         for (int i = 0; i < glassViews.size(); i++) {
-            glassViews.get(i).setBackground(glass(dp(glassRadii.get(i))));
+            View gv = glassViews.get(i);
+            float r = dp(glassRadii.get(i));
+            gv.setBackground(gv == doneButton ? solidGlass(gv, r) : glass(gv, r));
+        }
+        if (dockRow != null) {
+            for (int i = 0; i < dockRow.getChildCount(); i++) {
+                View slot = dockRow.getChildAt(i);
+                if (slot instanceof FrameLayout) {
+                    View child = ((FrameLayout) slot).getChildAt(0);
+                    if (child instanceof ImageView) {
+                        ((ImageView) child).setColorFilter(iconFilter());
+                    }
+                }
+            }
         }
         int homeLc = homeLabelColor();
         if (searchIcon != null) {
@@ -976,7 +1058,7 @@ public class MainActivity extends Activity {
             folderAdapter.notifyDataSetChanged();
         }
         updateDots();
-        if (onLibrary && libraryPage != null && libraryPage.getParent() != null) {
+        if (onLibrary && !settingsOpen && libraryPage != null && libraryPage.getParent() != null) {
             rebuildLibrary();
         }
         applySystemBarAppearance();
@@ -985,6 +1067,12 @@ public class MainActivity extends Activity {
     void onSettingsChanged() {
         applyAppearance();
         rebuildSettings();
+    }
+
+    /** Called while dragging the Liquid Glass slider: refresh glass without rebuilding the panel. */
+    void onGlassChanged() {
+        invalidatePanelGlass();
+        applyAppearance();
     }
 
     private void applyWallpaper() {
@@ -1007,6 +1095,7 @@ public class MainActivity extends Activity {
             darkIcons = Drawables.isLightWallpaper(index);
         }
         wallpaperDarkIcons = darkIcons;
+        wallpaperBlurred = Glass.makeBackdrop(bitmap, 120);
         wallpaperView.setImageBitmap(bitmap);
         wallpaperView.setAlpha(0f);
         wallpaperView.animate().alpha(1f).setDuration(280).start();
@@ -1423,7 +1512,7 @@ public class MainActivity extends Activity {
         contextLayer.removeAllViews();
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(glass(dp(28)));
+        card.setBackground(glass(card, dp(28)));
         card.setPadding(dp(14), dp(14), dp(14), dp(10));
         card.setClickable(true);
 
@@ -1434,6 +1523,7 @@ public class MainActivity extends Activity {
 
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(entry.icon);
+        icon.setColorFilter(iconFilter());
         top.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(56)));
 
         TextView name = new TextView(this);
@@ -1573,7 +1663,7 @@ public class MainActivity extends Activity {
             adapter.notifyDataSetChanged();
         }
         doneButton.setTextColor(homeLabelColor());
-        doneButton.setBackground(glass(dp(20)));
+        doneButton.setBackground(solidGlass(doneButton, dp(20)));
         doneButton.setVisibility(View.VISIBLE);
         doneButton.animate().cancel();
         doneButton.setAlpha(0f);
@@ -1626,6 +1716,7 @@ public class MainActivity extends Activity {
         settingsContent.setOrientation(LinearLayout.VERTICAL);
         settingsContent.setPadding(dp(16), insetTop + dp(4), dp(16), insetBottom + dp(40));
         sv.addView(settingsContent, new FrameLayout.LayoutParams(MATCH, WRAP));
+        sv.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> invalidatePanelGlass());
         return sv;
     }
 
@@ -1644,7 +1735,9 @@ public class MainActivity extends Activity {
         settingsLayer.setAlpha(0f);
         settingsLayer.setTranslationY(dp(56));
         settingsLayer.animate().alpha(1f).translationY(0f).setDuration(280)
-                .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+                .setInterpolator(new DecelerateInterpolator(1.6f))
+                .withEndAction(this::invalidatePanelGlass).start();
+        updateBlur();
         applySystemBarAppearance();
     }
 
@@ -1661,13 +1754,15 @@ public class MainActivity extends Activity {
                         settingsLayer.setTranslationY(0f);
                     }
                 }).start();
+        updateBlur();
         applySystemBarAppearance();
         loadApps();
         rebuildHomePages();
     }
 
     private void rebuildSettings() {
-        settingsLayer.setBackgroundColor(settingsBg());
+        panelGlassViews.clear();
+        settingsLayer.setBackgroundColor(prefs.isDark() ? 0xE0000000 : 0xE0F2F2F7);
         settingsPanel.build(settingsContent);
     }
 
@@ -1725,7 +1820,7 @@ public class MainActivity extends Activity {
         LinearLayout pill = new LinearLayout(this);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setBackground(glass(dp(17)));
+        pill.setBackground(glass(pill, dp(17)));
         pill.setPadding(dp(11), dp(7), dp(13), dp(7));
         pill.setClickable(true);
         ImageView searchIconSmall = new ImageView(this);
@@ -1826,7 +1921,7 @@ public class MainActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(glass(dp(26)));
+        card.setBackground(glass(card, dp(26)));
         card.setPadding(dp(10), dp(10), dp(10), dp(10));
         card.setClickable(true);
         card.setOnClickListener(v -> openFolder(category));
@@ -1846,6 +1941,7 @@ public class MainActivity extends Activity {
                     final AppEntry entry = category.apps.get(idx);
                     ImageView iv = new ImageView(this);
                     iv.setImageDrawable(entry.icon);
+                    iv.setColorFilter(iconFilter());
                     iv.setClickable(true);
                     iv.setOnClickListener(v -> launch(entry));
                     slot.addView(iv, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
@@ -1951,7 +2047,7 @@ public class MainActivity extends Activity {
                 cell = new LinearLayout(MainActivity.this);
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setGravity(Gravity.CENTER_HORIZONTAL);
-                cell.setPadding(0, dp(4), 0, dp(4));
+                cell.setPadding(0, dp(8), 0, dp(4));
 
                 iconWrap = new FrameLayout(MainActivity.this);
                 icon = new ImageView(MainActivity.this);
@@ -1983,7 +2079,7 @@ public class MainActivity extends Activity {
                 label.setSingleLine(true);
                 label.setEllipsize(TextUtils.TruncateAt.END);
                 LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(MATCH, WRAP);
-                llp.topMargin = dp(5);
+                llp.topMargin = dp(4);
                 llp.leftMargin = dp(2);
                 llp.rightMargin = dp(2);
                 cell.addView(label, llp);
@@ -1998,7 +2094,7 @@ public class MainActivity extends Activity {
             }
 
             final AppEntry entry = items.get(position);
-            int iconSize = dp(homeStyle && prefs.isLargeIcons() ? 66 : 58);
+            int iconSize = dp(homeStyle && prefs.isLargeIcons() ? 72 : 64);
             ViewGroup.LayoutParams ilp = iconWrap.getLayoutParams();
             if (ilp.width != iconSize || ilp.height != iconSize) {
                 ilp.width = iconSize;
@@ -2006,6 +2102,7 @@ public class MainActivity extends Activity {
                 iconWrap.setLayoutParams(ilp);
             }
             icon.setImageDrawable(entry.icon);
+            icon.setColorFilter(iconFilter());
 
             boolean showLabel = homeStyle ? (!prefs.isLargeIcons() && prefs.showLabels()) : true;
             label.setVisibility(showLabel ? View.VISIBLE : View.GONE);

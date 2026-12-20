@@ -13,12 +13,21 @@ no Notification Center, no widgets.
   switch between light and dark ink based on the wallpaper (or Settings theme).
 - Interactive paged 4 x 6 app grid (24 apps per page): pages follow your finger, rubber-band
   at the ends and snap with a decelerating animation. Swipe left past the last page to slide
-  into the **App Library**; swipe right there to slide back. Page dots track the active page.
+  into the **App Library**; swipe right there to slide back. Page dots sit above the Search
+  pill and track the active page. Rows are evenly distributed between the status bar and dock.
 - Swipe down anywhere on the home screen, or tap the **Search** pill, to open **Spotlight**.
 - Translucent **dock** with Phone, Browser, Messaging, Camera (resolved from system
-  intents, filled up to 4 from installed apps) in a frosted-glass rounded container.
-- Frosted-glass Search pill, dock and controls (gradient translucency plus real
-  `RenderEffect` backdrop blur on Android 12+, applied as you drag toward the App Library).
+  intents, filled up to 4 from installed apps) in a Liquid Glass capsule.
+- **Liquid Glass (iOS 26/27 style)** hand-written in `Glass.java`: every glass surface
+  (dock, Search pill, App Library cards, Spotlight field, folder, context menu, Done pill,
+  Settings tabs and slider) samples the blurred wallpaper behind its live on-screen position,
+  adds vibrancy, a slight lens zoom, a tint layer, a top sheen, a dark outer edge and a
+  bright inner rim. On Android 12+ the wallpaper itself is also blurred with `RenderEffect`
+  while overlays or the App Library are open.
+- **Squircle icons** (continuous-curve superellipse) with a glass top sheen and inner edge
+  highlight, plus **Icon Style** (Default / Dark / Tinted) applied everywhere.
+- **Liquid Glass slider** in Settings: 0% = ultraclear, 50% = iOS default, 100% = fully
+  tinted; changes every glass surface live while dragging.
 - Press feedback: icons scale down on touch and spring back.
 - Animated overlays: Settings slides up, Spotlight drops in, folders and context menus
   scale in, jiggle mode pops in the Done button.
@@ -41,11 +50,12 @@ no Notification Center, no widgets.
   folder overlay with every app in that category.
 - Suggestions card orders apps by launch frequency.
 
-**Settings** (iOS-style grouped cards, light `#F2F2F7` / dark `#000000` backgrounds)
-- Dark Appearance, Icon Size (Default / Large), Show App Labels, Show Search Pill,
-  Show Page Dots.
-- Wallpaper: 7 hand-drawn gradient wallpapers (Sky, Sunset, Ocean, Aurora, Midnight,
-  Bloom, Graphite) with selected ring, plus **Choose from Photos** (system document
+**Settings** (iOS-style grouped cards over a translucent blurred sheet)
+- Dark Appearance, Icon Size (Default / Large), Icon Style (Default / Dark / Tinted),
+  Liquid Glass slider (ultraclear to fully tinted), Show App Labels, Show Search Pill,
+  Show Page Dots. Segmented tabs and the slider sit on live glass backdrops.
+- Wallpaper: 7 hand-drawn gradient wallpapers (Sky, Dune, Ocean, Aurora, Midnight,
+  Blush, Graphite) with selected ring, plus **Choose from Photos** (system document
   picker, persisted URI) and Remove Photo. Status bar ink and icon labels adapt to
   wallpaper luminance.
 - Reset Home Layout, Apps on Home count.
