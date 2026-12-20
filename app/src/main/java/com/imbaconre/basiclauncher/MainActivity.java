@@ -2,23 +2,21 @@ package com.imbaconre.basiclauncher;
 
 import android.animation.ObjectAnimator;
 import android.app.Activity;
-import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -26,13 +24,17 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
@@ -46,10 +48,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.InputStream;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -83,9 +83,9 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private ImageView wallpaperView;
     private FrameLayout homeLayer;
-    private FrameLayout pagesHost;
-    private GridView pageGrid;
-    private PageAdapter pageAdapter;
+    private Pager pager;
+    private final List<GridView> homeGrids = new ArrayList<>();
+    private final List<PageAdapter> pageAdapters = new ArrayList<>();
     private ScrollView libraryPage;
     private LinearLayout libraryContent;
     private LinearLayout bottomArea;
@@ -95,9 +95,9 @@ public class MainActivity extends Activity {
     private LinearLayout dotsRow;
     private LinearLayout dockRow;
     private TextView doneButton;
-    private StatusBarView statusBar;
 
     private FrameLayout spotlightLayer;
+    private LinearLayout spotlightColumn;
     private LinearLayout spotlightField;
     private EditText spotlightInput;
     private ImageView spotlightSearchIcon;
@@ -138,19 +138,14 @@ public class MainActivity extends Activity {
     private int currentPage = 0;
     private boolean onLibrary = false;
     private boolean wallpaperDarkIcons = false;
+    private boolean libraryBlurActive = false;
+
+    private int insetTop = 0;
+    private int insetBottom = 0;
+    private int insetIme = 0;
 
     private float downX;
     private float downY;
-
-    private final SimpleDateFormat timeFormat24 = new SimpleDateFormat("HH:mm", Locale.getDefault());
-    private final SimpleDateFormat timeFormat12 = new SimpleDateFormat("h:mm", Locale.getDefault());
-
-    private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            updateStatusBar();
-        }
-    };
 
     // ------------------------------------------------------------ lifecycle
 
@@ -158,10 +153,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = new Prefs(this);
-
-        Window window = getWindow();
-        window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.TRANSPARENT);
+        insetTop = systemBarHeight("status_bar_height", 28);
+        insetBottom = systemBarHeight("navigation_bar_height", 0);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -189,63 +182,137 @@ public class MainActivity extends Activity {
         settingsLayer = buildSettingsLayer();
         root.addView(settingsLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        statusBar = new StatusBarView(this);
-        root.addView(statusBar, new FrameLayout.LayoutParams(MATCH, statusBarHeight(), Gravity.TOP));
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top;
+            int bottom;
+            int ime = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                top = bars.top;
+                bottom = bars.bottom;
+                ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            if (top != insetTop || bottom != insetBottom || ime != insetIme) {
+                insetTop = top;
+                insetBottom = bottom;
+                insetIme = ime;
+                applyInsets();
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                return WindowInsets.CONSUMED;
+            }
+            return insets.consumeSystemWindowInsets();
+        });
 
         setContentView(root);
-        applyImmersive();
+        applyEdgeToEdge();
+        applyInsets();
         applyWallpaper();
     }
 
-    private void applyImmersive() {
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                        | View.SYSTEM_UI_FLAG_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    private void applyEdgeToEdge() {
+        Window window = getWindow();
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+            window.setNavigationBarDividerColor(Color.TRANSPARENT);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false);
+        } else {
+            window.getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(lp);
+        }
+    }
+
+    private void applyInsets() {
+        for (GridView grid : homeGrids) {
+            grid.setPadding(0, insetTop + dp(4), 0, insetBottom + dp(168));
+        }
+        if (libraryContent != null) {
+            libraryContent.setPadding(dp(14), insetTop + dp(8), dp(14), insetBottom + dp(28));
+        }
+        if (bottomArea != null) {
+            bottomArea.setPadding(dp(12), 0, dp(12), insetBottom + dp(12));
+        }
+        if (doneButton != null && doneButton.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) doneButton.getLayoutParams();
+            lp.topMargin = insetTop + dp(8);
+            doneButton.setLayoutParams(lp);
+        }
+        if (spotlightColumn != null) {
+            spotlightColumn.setPadding(dp(14), insetTop + dp(8), dp(14), insetIme);
+        }
+        if (folderPanel != null && folderPanel.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) folderPanel.getLayoutParams();
+            lp.topMargin = insetTop + dp(34);
+            lp.bottomMargin = insetBottom + dp(46);
+            folderPanel.setLayoutParams(lp);
+        }
+        if (settingsContent != null) {
+            settingsContent.setPadding(dp(16), insetTop + dp(4), dp(16), insetBottom + dp(40));
+        }
+        if (root != null) {
+            root.requestLayout();
+        }
+    }
+
+    private void applySystemBarAppearance() {
+        boolean darkIcons = settingsOpen ? !prefs.isDark() : wallpaperDarkIcons;
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                int appearance = 0;
+                if (darkIcons) {
+                    appearance = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                }
+                controller.setSystemBarsAppearance(appearance,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            }
+        } else {
+            int flags = window.getDecorView().getSystemUiVisibility();
+            flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            if (darkIcons) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            window.getDecorView().setSystemUiVisibility(flags);
+        }
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            applyImmersive();
+            applySystemBarAppearance();
         }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        IntentFilter filter = new IntentFilter();
-        filter.addAction(Intent.ACTION_TIME_TICK);
-        filter.addAction(Intent.ACTION_TIME_CHANGED);
-        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
-        filter.addAction(Intent.ACTION_BATTERY_CHANGED);
-        filter.addAction(Intent.ACTION_BATTERY_LOW);
-        filter.addAction(Intent.ACTION_BATTERY_OKAY);
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(statusReceiver, filter);
-        }
-        updateStatusBar();
         loadApps();
         rebuildHomePages();
-        if (onLibrary) {
-            rebuildLibrary();
-        }
         applyAppearance();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        try {
-            unregisterReceiver(statusReceiver);
-        } catch (Exception ignored) {
-        }
     }
 
     @Override
@@ -253,9 +320,10 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         closeOverlaysImmediate();
         exitJiggle();
-        currentPage = 0;
-        showPage(0);
-        statusBar.setIconColor(currentStatusIconColor());
+        if (!pages.isEmpty()) {
+            showPage(0);
+        }
+        applySystemBarAppearance();
     }
 
     @Override
@@ -313,22 +381,9 @@ public class MainActivity extends Activity {
             float dx = ev.getX() - downX;
             float dy = ev.getY() - downY;
             float slop = dp(48);
-            if (settingsOpen || contextOpen || folderOpen || spotlightOpen) {
-                // Overlays handle their own touches.
-            } else if (onLibrary) {
-                if (dx > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
-                    prevPage();
-                }
-            } else {
-                if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
-                    if (dx < 0) {
-                        nextPage();
-                    } else {
-                        prevPage();
-                    }
-                } else if (dy > slop && Math.abs(dy) > Math.abs(dx) * 1.2f && !jiggleMode) {
-                    openSpotlight();
-                }
+            if (!(settingsOpen || contextOpen || folderOpen || spotlightOpen) && !jiggleMode
+                    && dy > slop && Math.abs(dy) > Math.abs(dx) * 1.2f) {
+                openSpotlight();
             }
         }
         return super.dispatchTouchEvent(ev);
@@ -350,9 +405,10 @@ public class MainActivity extends Activity {
         if (settingsOpen) {
             settingsOpen = false;
             settingsLayer.animate().cancel();
+            settingsLayer.setTranslationY(0f);
             settingsLayer.setVisibility(View.GONE);
-            statusBar.setIconColor(currentStatusIconColor());
         }
+        applySystemBarAppearance();
         updateBlur();
     }
 
@@ -361,55 +417,33 @@ public class MainActivity extends Activity {
     private FrameLayout buildHomeLayer() {
         FrameLayout layer = new FrameLayout(this);
 
-        pagesHost = new FrameLayout(this);
-        layer.addView(pagesHost, new FrameLayout.LayoutParams(MATCH, MATCH));
+        pager = new Pager(this);
+        pager.setListener(new Pager.Listener() {
+            @Override
+            public void onPageSelected(int index) {
+                onPagerPageSelected(index);
+            }
 
-        pageGrid = new GridView(this);
-        pageGrid.setNumColumns(COLS);
-        pageGrid.setVerticalSpacing(dp(10));
-        pageGrid.setHorizontalSpacing(0);
-        pageGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        pageGrid.setSelector(new ColorDrawable(Color.TRANSPARENT));
-        pageGrid.setClipToPadding(false);
-        pageGrid.setVerticalScrollBarEnabled(false);
-        pageGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        pageGrid.setPadding(0, statusBarHeight() + dp(4), 0, dp(168));
-        pageGrid.setFocusable(false);
-        pageGrid.setFocusableInTouchMode(false);
-        pageAdapter = new PageAdapter(true);
-        pageGrid.setAdapter(pageAdapter);
-        pageGrid.setOnItemClickListener((parent, view, position, id) -> {
-            if (jiggleMode) {
-                return;
-            }
-            if (position < pageAdapter.items.size()) {
-                launch(pageAdapter.items.get(position));
+            @Override
+            public void onScrollPosition(int index, float offset) {
+                onPagerScroll(index, offset);
             }
         });
-        pageGrid.setOnItemLongClickListener((parent, view, position, id) -> {
-            if (!jiggleMode && position < pageAdapter.items.size()) {
-                showContextMenu(pageAdapter.items.get(position), true);
-            }
-            return true;
-        });
-        pagesHost.addView(pageGrid, new FrameLayout.LayoutParams(MATCH, MATCH));
+        layer.addView(pager, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         libraryPage = new ScrollView(this);
         libraryPage.setClipToPadding(false);
         libraryPage.setVerticalScrollBarEnabled(false);
         libraryPage.setOverScrollMode(View.OVER_SCROLL_NEVER);
         libraryPage.setBackgroundColor(0x14000000);
-        libraryPage.setVisibility(View.GONE);
         libraryContent = new LinearLayout(this);
         libraryContent.setOrientation(LinearLayout.VERTICAL);
-        libraryContent.setPadding(dp(14), statusBarHeight() + dp(8), dp(14), dp(28));
         libraryPage.addView(libraryContent, new FrameLayout.LayoutParams(MATCH, WRAP));
-        pagesHost.addView(libraryPage, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         bottomArea = new LinearLayout(this);
         bottomArea.setOrientation(LinearLayout.VERTICAL);
         bottomArea.setGravity(Gravity.CENTER_HORIZONTAL);
-        bottomArea.setPadding(dp(12), 0, dp(12), dp(12));
+        bottomArea.setPadding(dp(12), 0, dp(12), insetBottom + dp(12));
 
         searchPill = new LinearLayout(this);
         searchPill.setOrientation(LinearLayout.HORIZONTAL);
@@ -475,11 +509,43 @@ public class MainActivity extends Activity {
         doneButton.setOnClickListener(v -> exitJiggle());
         registerGlass(doneButton, 20);
         FrameLayout.LayoutParams doneLp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.END);
-        doneLp.topMargin = statusBarHeight() + dp(8);
+        doneLp.topMargin = insetTop + dp(8);
         doneLp.rightMargin = dp(14);
         layer.addView(doneButton, doneLp);
 
         return layer;
+    }
+
+    private GridView createHomeGrid() {
+        GridView grid = new GridView(this);
+        grid.setNumColumns(COLS);
+        grid.setVerticalSpacing(dp(10));
+        grid.setHorizontalSpacing(0);
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        grid.setClipToPadding(false);
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        grid.setPadding(0, insetTop + dp(4), 0, insetBottom + dp(168));
+        grid.setFocusable(false);
+        grid.setFocusableInTouchMode(false);
+        final PageAdapter adapter = new PageAdapter(true);
+        grid.setAdapter(adapter);
+        grid.setOnItemClickListener((parent, view, position, id) -> {
+            if (jiggleMode) {
+                return;
+            }
+            if (position < adapter.items.size()) {
+                launch(adapter.items.get(position));
+            }
+        });
+        grid.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (!jiggleMode && position < adapter.items.size()) {
+                showContextMenu(adapter.items.get(position), true);
+            }
+            return true;
+        });
+        return grid;
     }
 
     private void registerGlass(View view, int radiusDp) {
@@ -506,40 +572,11 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------- pages
 
     private void showPage(int page) {
-        onLibrary = false;
         if (pages.isEmpty()) {
             return;
         }
-        currentPage = Math.max(0, Math.min(page, pages.size() - 1));
-        pageGrid.setVisibility(View.VISIBLE);
-        libraryPage.setVisibility(View.GONE);
-        bottomArea.setVisibility(View.VISIBLE);
-        pageAdapter.setItems(pages.get(currentPage));
-        updateDots();
-        updateBlur();
-    }
-
-    private void showLibrary() {
-        exitJiggle();
-        onLibrary = true;
-        pageGrid.setVisibility(View.GONE);
-        libraryPage.setVisibility(View.GONE);
-        bottomArea.setVisibility(View.GONE);
-        rebuildLibrary();
-        libraryPage.setVisibility(View.VISIBLE);
-        libraryPage.scrollTo(0, 0);
-        updateBlur();
-    }
-
-    private void nextPage() {
-        if (onLibrary) {
-            return;
-        }
-        if (currentPage < pages.size() - 1) {
-            showPage(currentPage + 1);
-        } else {
-            showLibrary();
-        }
+        int target = Math.max(0, Math.min(page, pages.size() - 1));
+        pager.setCurrentItem(target, true);
     }
 
     private void prevPage() {
@@ -549,6 +586,35 @@ public class MainActivity extends Activity {
         }
         if (currentPage > 0) {
             showPage(currentPage - 1);
+        }
+    }
+
+    private void onPagerPageSelected(int index) {
+        boolean library = index >= pages.size();
+        if (library) {
+            if (jiggleMode) {
+                exitJiggle();
+            }
+            onLibrary = true;
+            currentPage = Math.max(0, pages.size() - 1);
+            bottomArea.setVisibility(View.GONE);
+            rebuildLibrary();
+            libraryPage.scrollTo(0, 0);
+        } else {
+            onLibrary = false;
+            currentPage = index;
+            bottomArea.setVisibility(View.VISIBLE);
+        }
+        updateDots();
+        updateBlur();
+        applySystemBarAppearance();
+    }
+
+    private void onPagerScroll(int index, float offset) {
+        boolean blur = index >= pages.size() || (index == pages.size() - 1 && offset > 0.03f);
+        if (blur != libraryBlurActive) {
+            libraryBlurActive = blur;
+            updateBlur();
         }
     }
 
@@ -585,7 +651,7 @@ public class MainActivity extends Activity {
             return;
         }
         boolean blurHome = spotlightOpen || folderOpen || contextOpen;
-        boolean blurWallpaper = blurHome || onLibrary;
+        boolean blurWallpaper = blurHome || libraryBlurActive;
         wallpaperView.setRenderEffect(blurWallpaper
                 ? RenderEffect.createBlurEffect(dp(26), dp(26), Shader.TileMode.CLAMP) : null);
         homeLayer.setRenderEffect(blurHome
@@ -667,6 +733,7 @@ public class MainActivity extends Activity {
     }
 
     private void rebuildHomePages() {
+        boolean wasLibrary = onLibrary;
         pages.clear();
         int pageSize = COLS * ROWS;
         List<AppEntry> current = new ArrayList<>();
@@ -690,9 +757,23 @@ public class MainActivity extends Activity {
         if (currentPage < 0) {
             currentPage = 0;
         }
-        if (!onLibrary) {
-            showPage(currentPage);
+
+        pager.removeAllViews();
+        homeGrids.clear();
+        pageAdapters.clear();
+        for (List<AppEntry> pageApps : pages) {
+            GridView grid = createHomeGrid();
+            PageAdapter adapter = (PageAdapter) grid.getAdapter();
+            adapter.setItems(pageApps);
+            adapter.jiggle = jiggleMode;
+            homeGrids.add(grid);
+            pageAdapters.add(adapter);
+            pager.addView(grid);
         }
+        pager.addView(libraryPage);
+
+        int target = wasLibrary ? pages.size() : currentPage;
+        pager.setCurrentItem(target, false);
     }
 
     private void buildDock() {
@@ -761,6 +842,7 @@ public class MainActivity extends Activity {
             ImageView icon = new ImageView(this);
             icon.setImageDrawable(entry.icon);
             slot.addView(icon, new FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER));
+            attachPressScale(slot);
             slot.setOnClickListener(v -> {
                 if (!jiggleMode) {
                     launch(entry);
@@ -848,13 +930,6 @@ public class MainActivity extends Activity {
         return wallpaperDarkIcons ? 0xFF000000 : 0xFFFFFFFF;
     }
 
-    private int currentStatusIconColor() {
-        if (settingsOpen) {
-            return prefs.isDark() ? 0xFFFFFFFF : 0xFF000000;
-        }
-        return homeLabelColor();
-    }
-
     // ------------------------------------------------------------- appearance
 
     void applyAppearance() {
@@ -890,12 +965,9 @@ public class MainActivity extends Activity {
         if (folderDone != null) {
             folderDone.setTextColor(labelColor());
         }
-        if (statusBar != null) {
-            statusBar.setIconColor(currentStatusIconColor());
-        }
         updateBottomVisibility();
-        if (pageAdapter != null) {
-            pageAdapter.notifyDataSetChanged();
+        for (PageAdapter adapter : pageAdapters) {
+            adapter.notifyDataSetChanged();
         }
         if (spotlightAdapter != null) {
             spotlightAdapter.notifyDataSetChanged();
@@ -904,9 +976,10 @@ public class MainActivity extends Activity {
             folderAdapter.notifyDataSetChanged();
         }
         updateDots();
-        if (onLibrary && libraryPage != null && libraryPage.getVisibility() == View.VISIBLE) {
+        if (onLibrary && libraryPage != null && libraryPage.getParent() != null) {
             rebuildLibrary();
         }
+        applySystemBarAppearance();
     }
 
     void onSettingsChanged() {
@@ -935,9 +1008,8 @@ public class MainActivity extends Activity {
         }
         wallpaperDarkIcons = darkIcons;
         wallpaperView.setImageBitmap(bitmap);
-        if (statusBar != null) {
-            statusBar.setIconColor(currentStatusIconColor());
-        }
+        wallpaperView.setAlpha(0f);
+        wallpaperView.animate().alpha(1f).setDuration(280).start();
         applyAppearance();
     }
 
@@ -996,23 +1068,26 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ------------------------------------------------------------- status bar
+    // ------------------------------------------------------------- helpers
 
-    private void updateStatusBar() {
-        Date now = new Date();
-        boolean h24 = DateFormat.is24HourFormat(this);
-        statusBar.setTime((h24 ? timeFormat24 : timeFormat12).format(now));
-        Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (battery != null) {
-            int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-            int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-            int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-            if (level >= 0 && scale > 0) {
-                boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
-                        || status == BatteryManager.BATTERY_STATUS_FULL;
-                statusBar.setBattery(level * 100 / scale, charging);
+    private void attachPressScale(final View view) {
+        view.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.animate().cancel();
+                    v.animate().scaleX(0.88f).scaleY(0.88f).setDuration(90).start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.animate().cancel();
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(180)
+                            .setInterpolator(new OvershootInterpolator(1.6f)).start();
+                    break;
+                default:
+                    break;
             }
-        }
+            return false;
+        });
     }
 
     private void hideKeyboard(View view) {
@@ -1033,10 +1108,10 @@ public class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private int statusBarHeight() {
-        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
-        int h = id > 0 ? getResources().getDimensionPixelSize(id) : dp(24);
-        return Math.max(h, dp(34));
+    private int systemBarHeight(String name, int fallbackDp) {
+        int id = getResources().getIdentifier(name, "dimen", "android");
+        int h = id > 0 ? getResources().getDimensionPixelSize(id) : dp(fallbackDp);
+        return Math.max(0, h);
     }
 
     // ------------------------------------------------------------- spotlight
@@ -1048,11 +1123,11 @@ public class MainActivity extends Activity {
         layer.setClickable(true);
         layer.setOnClickListener(v -> closeSpotlight(true));
 
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(14), statusBarHeight() + dp(8), dp(14), 0);
-        column.setClickable(true);
-        layer.addView(column, new FrameLayout.LayoutParams(MATCH, MATCH));
+        spotlightColumn = new LinearLayout(this);
+        spotlightColumn.setOrientation(LinearLayout.VERTICAL);
+        spotlightColumn.setPadding(dp(14), insetTop + dp(8), dp(14), insetIme);
+        spotlightColumn.setClickable(true);
+        layer.addView(spotlightColumn, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         spotlightField = new LinearLayout(this);
         spotlightField.setOrientation(LinearLayout.HORIZONTAL);
@@ -1103,13 +1178,13 @@ public class MainActivity extends Activity {
         cancel.setPadding(dp(14), dp(10), dp(4), dp(10));
         cancel.setOnClickListener(v -> closeSpotlight(true));
         topRow.addView(cancel);
-        column.addView(topRow, new LinearLayout.LayoutParams(MATCH, WRAP));
+        spotlightColumn.addView(topRow, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         spotlightTitle = new TextView(this);
         spotlightTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         spotlightTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         spotlightTitle.setPadding(dp(8), dp(16), dp(8), dp(8));
-        column.addView(spotlightTitle, new LinearLayout.LayoutParams(MATCH, WRAP));
+        spotlightColumn.addView(spotlightTitle, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         spotlightGrid = new GridView(this);
         spotlightGrid.setNumColumns(COLS);
@@ -1120,7 +1195,7 @@ public class MainActivity extends Activity {
         spotlightGrid.setClipToPadding(false);
         spotlightGrid.setVerticalScrollBarEnabled(false);
         spotlightGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        spotlightGrid.setPadding(0, 0, 0, dp(300));
+        spotlightGrid.setPadding(0, 0, 0, dp(24));
         spotlightAdapter = new PageAdapter(false);
         spotlightGrid.setAdapter(spotlightAdapter);
         spotlightGrid.setOnItemClickListener((parent, view, position, id) -> {
@@ -1134,7 +1209,7 @@ public class MainActivity extends Activity {
             }
             return true;
         });
-        column.addView(spotlightGrid, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        spotlightColumn.addView(spotlightGrid, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
         return layer;
     }
@@ -1146,9 +1221,13 @@ public class MainActivity extends Activity {
         exitJiggle();
         spotlightOpen = true;
         spotlightLayer.animate().cancel();
+        spotlightColumn.animate().cancel();
         spotlightLayer.setVisibility(View.VISIBLE);
         spotlightLayer.setAlpha(0f);
-        spotlightLayer.animate().alpha(1f).setDuration(160).start();
+        spotlightLayer.animate().alpha(1f).setDuration(180).start();
+        spotlightColumn.setTranslationY(-dp(18));
+        spotlightColumn.animate().translationY(0f).setDuration(240)
+                .setInterpolator(new DecelerateInterpolator(1.6f)).start();
         spotlightInput.setText("");
         refreshSpotlight();
         updateBlur();
@@ -1171,11 +1250,18 @@ public class MainActivity extends Activity {
         hideKeyboard(spotlightInput);
         spotlightInput.clearFocus();
         spotlightLayer.animate().cancel();
+        spotlightColumn.animate().cancel();
         if (animate) {
-            spotlightLayer.animate().alpha(0f).setDuration(130)
-                    .withEndAction(() -> spotlightLayer.setVisibility(View.GONE)).start();
+            spotlightLayer.animate().alpha(0f).setDuration(140)
+                    .withEndAction(() -> {
+                        if (!spotlightOpen) {
+                            spotlightLayer.setVisibility(View.GONE);
+                            spotlightColumn.setTranslationY(0f);
+                        }
+                    }).start();
         } else {
             spotlightLayer.setVisibility(View.GONE);
+            spotlightColumn.setTranslationY(0f);
         }
         updateBlur();
     }
@@ -1220,8 +1306,8 @@ public class MainActivity extends Activity {
         folderPanel.setPadding(dp(14), dp(16), dp(14), dp(14));
         registerGlass(folderPanel, 34);
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(MATCH, MATCH);
-        plp.topMargin = statusBarHeight() + dp(34);
-        plp.bottomMargin = dp(46);
+        plp.topMargin = insetTop + dp(34);
+        plp.bottomMargin = insetBottom + dp(46);
         plp.leftMargin = dp(16);
         plp.rightMargin = dp(16);
         layer.addView(folderPanel, plp);
@@ -1285,9 +1371,15 @@ public class MainActivity extends Activity {
         folderAdapter.setItems(cat.apps);
         folderGrid.setSelection(0);
         folderLayer.animate().cancel();
+        folderPanel.animate().cancel();
         folderLayer.setVisibility(View.VISIBLE);
         folderLayer.setAlpha(0f);
-        folderLayer.animate().alpha(1f).setDuration(160).start();
+        folderLayer.animate().alpha(1f).setDuration(200).start();
+        folderPanel.setScaleX(0.86f);
+        folderPanel.setScaleY(0.86f);
+        folderPanel.setAlpha(0f);
+        folderPanel.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(250)
+                .setInterpolator(new DecelerateInterpolator(1.8f)).start();
         updateBlur();
     }
 
@@ -1297,8 +1389,17 @@ public class MainActivity extends Activity {
         }
         folderOpen = false;
         folderLayer.animate().cancel();
-        folderLayer.animate().alpha(0f).setDuration(130)
-                .withEndAction(() -> folderLayer.setVisibility(View.GONE)).start();
+        folderPanel.animate().cancel();
+        folderLayer.animate().alpha(0f).setDuration(150).start();
+        folderPanel.animate().scaleX(0.9f).scaleY(0.9f).alpha(0f).setDuration(150)
+                .withEndAction(() -> {
+                    if (!folderOpen) {
+                        folderLayer.setVisibility(View.GONE);
+                        folderPanel.setScaleX(1f);
+                        folderPanel.setScaleY(1f);
+                        folderPanel.setAlpha(1f);
+                    }
+                }).start();
         updateBlur();
     }
 
@@ -1308,6 +1409,10 @@ public class MainActivity extends Activity {
         }
         folderOpen = false;
         folderLayer.animate().cancel();
+        folderPanel.animate().cancel();
+        folderPanel.setScaleX(1f);
+        folderPanel.setScaleY(1f);
+        folderPanel.setAlpha(1f);
         folderLayer.setVisibility(View.GONE);
         updateBlur();
     }
@@ -1390,9 +1495,15 @@ public class MainActivity extends Activity {
         contextLayer.addView(card, clp);
         contextOpen = true;
         contextLayer.animate().cancel();
+        card.animate().cancel();
         contextLayer.setVisibility(View.VISIBLE);
         contextLayer.setAlpha(0f);
-        contextLayer.animate().alpha(1f).setDuration(140).start();
+        contextLayer.animate().alpha(1f).setDuration(160).start();
+        card.setScaleX(0.85f);
+        card.setScaleY(0.85f);
+        card.setAlpha(0f);
+        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(230)
+                .setInterpolator(new DecelerateInterpolator(1.8f)).start();
         updateBlur();
     }
 
@@ -1457,11 +1568,19 @@ public class MainActivity extends Activity {
             return;
         }
         jiggleMode = true;
-        pageAdapter.jiggle = true;
-        pageAdapter.notifyDataSetChanged();
+        for (PageAdapter adapter : pageAdapters) {
+            adapter.jiggle = true;
+            adapter.notifyDataSetChanged();
+        }
         doneButton.setTextColor(homeLabelColor());
         doneButton.setBackground(glass(dp(20)));
         doneButton.setVisibility(View.VISIBLE);
+        doneButton.animate().cancel();
+        doneButton.setAlpha(0f);
+        doneButton.setScaleX(0.8f);
+        doneButton.setScaleY(0.8f);
+        doneButton.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200)
+                .setInterpolator(new OvershootInterpolator(1.4f)).start();
     }
 
     private void exitJiggle() {
@@ -1469,27 +1588,29 @@ public class MainActivity extends Activity {
             return;
         }
         jiggleMode = false;
-        pageAdapter.jiggle = false;
         stopWiggles();
-        pageAdapter.notifyDataSetChanged();
+        for (PageAdapter adapter : pageAdapters) {
+            adapter.jiggle = false;
+            adapter.notifyDataSetChanged();
+        }
+        doneButton.animate().cancel();
         doneButton.setVisibility(View.GONE);
     }
 
     private void stopWiggles() {
-        if (pageGrid == null) {
-            return;
-        }
-        for (int i = 0; i < pageGrid.getChildCount(); i++) {
-            View child = pageGrid.getChildAt(i);
-            Object tag = child.getTag();
-            if (tag instanceof CellTag) {
-                CellTag ct = (CellTag) tag;
-                if (ct.animator != null) {
-                    ct.animator.cancel();
-                    ct.animator = null;
+        for (GridView grid : homeGrids) {
+            for (int i = 0; i < grid.getChildCount(); i++) {
+                View child = grid.getChildAt(i);
+                Object tag = child.getTag();
+                if (tag instanceof CellTag) {
+                    CellTag ct = (CellTag) tag;
+                    if (ct.animator != null) {
+                        ct.animator.cancel();
+                        ct.animator = null;
+                    }
                 }
+                child.setRotation(0f);
             }
-            child.setRotation(0f);
         }
     }
 
@@ -1503,7 +1624,7 @@ public class MainActivity extends Activity {
         sv.setVisibility(View.GONE);
         settingsContent = new LinearLayout(this);
         settingsContent.setOrientation(LinearLayout.VERTICAL);
-        settingsContent.setPadding(dp(16), statusBarHeight() + dp(4), dp(16), dp(40));
+        settingsContent.setPadding(dp(16), insetTop + dp(4), dp(16), insetBottom + dp(40));
         sv.addView(settingsContent, new FrameLayout.LayoutParams(MATCH, WRAP));
         return sv;
     }
@@ -1521,8 +1642,10 @@ public class MainActivity extends Activity {
         settingsLayer.animate().cancel();
         settingsLayer.setVisibility(View.VISIBLE);
         settingsLayer.setAlpha(0f);
-        settingsLayer.animate().alpha(1f).setDuration(170).start();
-        statusBar.setIconColor(currentStatusIconColor());
+        settingsLayer.setTranslationY(dp(56));
+        settingsLayer.animate().alpha(1f).translationY(0f).setDuration(280)
+                .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+        applySystemBarAppearance();
     }
 
     void closeSettings() {
@@ -1531,14 +1654,16 @@ public class MainActivity extends Activity {
         }
         settingsOpen = false;
         settingsLayer.animate().cancel();
-        settingsLayer.setVisibility(View.GONE);
-        statusBar.setIconColor(currentStatusIconColor());
-        boolean wasLibrary = onLibrary;
+        settingsLayer.animate().alpha(0f).translationY(dp(56)).setDuration(190)
+                .withEndAction(() -> {
+                    if (!settingsOpen) {
+                        settingsLayer.setVisibility(View.GONE);
+                        settingsLayer.setTranslationY(0f);
+                    }
+                }).start();
+        applySystemBarAppearance();
         loadApps();
         rebuildHomePages();
-        if (wasLibrary) {
-            showLibrary();
-        }
     }
 
     private void rebuildSettings() {
@@ -1705,6 +1830,7 @@ public class MainActivity extends Activity {
         card.setPadding(dp(10), dp(10), dp(10), dp(10));
         card.setClickable(true);
         card.setOnClickListener(v -> openFolder(category));
+        attachPressScale(card);
 
         int total = category.apps.size();
         boolean plusSlot = total > 9;
@@ -1830,6 +1956,7 @@ public class MainActivity extends Activity {
                 iconWrap = new FrameLayout(MainActivity.this);
                 icon = new ImageView(MainActivity.this);
                 iconWrap.addView(icon, new FrameLayout.LayoutParams(MATCH, MATCH));
+                attachPressScale(iconWrap);
 
                 minus = new TextView(MainActivity.this);
                 GradientDrawable badge = new GradientDrawable();

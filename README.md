@@ -8,15 +8,20 @@ no Notification Center, no widgets.
 ## What it does
 
 **Home screen**
-- Full-screen edge-to-edge layout with a custom status bar (time left; signal, Wi-Fi and
-  battery right) that switches between light and dark ink based on the wallpaper.
-- Paged 4 x 6 app grid (24 apps per page) with page dots; swipe left/right to change page.
-- Swipe left past the last page to open the **App Library**; swipe right there to go back.
+- Edge-to-edge full screen: wallpaper and every layer draw behind the real system status bar
+  and navigation bar; content is inset using window insets and the system status bar icons
+  switch between light and dark ink based on the wallpaper (or Settings theme).
+- Interactive paged 4 x 6 app grid (24 apps per page): pages follow your finger, rubber-band
+  at the ends and snap with a decelerating animation. Swipe left past the last page to slide
+  into the **App Library**; swipe right there to slide back. Page dots track the active page.
 - Swipe down anywhere on the home screen, or tap the **Search** pill, to open **Spotlight**.
 - Translucent **dock** with Phone, Browser, Messaging, Camera (resolved from system
   intents, filled up to 4 from installed apps) in a frosted-glass rounded container.
 - Frosted-glass Search pill, dock and controls (gradient translucency plus real
-  `RenderEffect` backdrop blur on Android 12+).
+  `RenderEffect` backdrop blur on Android 12+, applied as you drag toward the App Library).
+- Press feedback: icons scale down on touch and spring back.
+- Animated overlays: Settings slides up, Spotlight drops in, folders and context menus
+  scale in, jiggle mode pops in the Done button.
 - Long-press an app: Remove from Home / Add to Home Screen / App Info / Uninstall /
   Edit Home Screen.
 - Long-press the Search pill, page dots or dock to enter jiggle mode: icons wiggle, a
@@ -75,8 +80,8 @@ Revert to the previous launcher:
 ## Layout
 
     app/src/main/java/com/imbaconre/basiclauncher/MainActivity.java    home, pages, dock, App Library, Spotlight, folders, context menu, jiggle, gestures
+    app/src/main/java/com/imbaconre/basiclauncher/Pager.java         hand-written horizontal pager (drag, fling, rubber-band, snap animation)
     app/src/main/java/com/imbaconre/basiclauncher/SettingsPanel.java  iOS-style Settings UI builder
-    app/src/main/java/com/imbaconre/basiclauncher/StatusBarView.java custom status bar drawing
     app/src/main/java/com/imbaconre/basiclauncher/Drawables.java     gradient wallpapers, rounded icon wrapper, gear icon
     app/src/main/java/com/imbaconre/basiclauncher/Prefs.java         settings, home layout, usage counters
     app/src/main/java/com/imbaconre/basiclauncher/AppEntry.java      app record
