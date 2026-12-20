@@ -183,7 +183,7 @@ public class MainActivity extends Activity {
         contextLayer.setBackgroundColor(0x40000000);
         contextLayer.setVisibility(View.GONE);
         contextLayer.setClickable(true);
-        contextLayer.setOnClickListener(v -> closeContextMenu());
+        contextLayer.setOnClickListener(v -> dismissContextMenu());
         root.addView(contextLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         settingsLayer = buildSettingsLayer();
@@ -263,7 +263,7 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (contextOpen) {
-            closeContextMenu();
+            dismissContextMenu();
             return;
         }
         if (folderOpen) {
@@ -1382,7 +1382,7 @@ public class MainActivity extends Activity {
             row.setTextColor("Uninstall".equals(label) ? 0xFFFF3B30 : labelColor());
             row.setPadding(dp(6), dp(13), dp(6), dp(13));
             row.setOnClickListener(v -> {
-                closeContextMenu();
+                dismissContextMenu();
                 action.run();
             });
             card.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -1398,7 +1398,7 @@ public class MainActivity extends Activity {
         updateBlur();
     }
 
-    private void closeContextMenu() {
+    private void dismissContextMenu() {
         if (!contextOpen) {
             return;
         }
