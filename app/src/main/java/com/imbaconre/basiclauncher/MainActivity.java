@@ -323,7 +323,6 @@ public class MainActivity extends Activity {
         homeGrid.setPadding(0, dp(4), 0, dp(4));
         homeGrid.setFocusable(false);
         homeGrid.setFocusableInTouchMode(false);
-        homeGrid.setItemsCanFocus(false);
         homeAdapter = new GridAdapter(true);
         homeGrid.setAdapter(homeAdapter);
         homeGrid.setOnItemClickListener((parent, view, position, id) -> {
