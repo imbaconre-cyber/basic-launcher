@@ -187,9 +187,7 @@ public class MainActivity extends Activity {
         root.addView(contextLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         settingsLayer = buildSettingsLayer();
-        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(MATCH, MATCH);
-        slp.topMargin = statusBarHeight();
-        root.addView(settingsLayer, slp);
+        root.addView(settingsLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         statusBar = new StatusBarView(this);
         root.addView(statusBar, new FrameLayout.LayoutParams(MATCH, statusBarHeight(), Gravity.TOP));
@@ -1505,13 +1503,19 @@ public class MainActivity extends Activity {
         sv.setVisibility(View.GONE);
         settingsContent = new LinearLayout(this);
         settingsContent.setOrientation(LinearLayout.VERTICAL);
-        settingsContent.setPadding(dp(16), dp(4), dp(16), dp(40));
+        settingsContent.setPadding(dp(16), statusBarHeight() + dp(4), dp(16), dp(40));
         sv.addView(settingsContent, new FrameLayout.LayoutParams(MATCH, WRAP));
         return sv;
     }
 
     private void openSettings() {
         exitJiggle();
+        if (spotlightOpen) {
+            closeSpotlight(false);
+        }
+        if (folderOpen) {
+            closeFolderImmediate();
+        }
         rebuildSettings();
         settingsOpen = true;
         settingsLayer.animate().cancel();
