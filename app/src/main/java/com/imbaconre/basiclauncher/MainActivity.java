@@ -1,7 +1,7 @@
 package com.imbaconre.basiclauncher;
 
+import android.animation.ObjectAnimator;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -9,16 +9,16 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -29,6 +29,7 @@ import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -41,11 +42,9 @@ import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -53,6 +52,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,72 +60,99 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
 
-    private static final int REQ_PICK_WALLPAPER = 1001;
-    private static final int ROWS_PER_PAGE = 4;
-    private static final int DRAWER_COLUMNS = 5;
-
+    private static final int COLS = 4;
+    private static final int ROWS = 6;
+    private static final int REQ_PICK_WALLPAPER = 2001;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    private static final String[] THEME_NAMES = {"Midnight", "Ocean", "Sunset", "Forest", "Graphite"};
-    private static final int[][] THEME_COLORS = {
-            {0xFF0B1026, 0xFF1B2140, 0xFF2B1A4A},
-            {0xFF0F2027, 0xFF203A43, 0xFF2C5364},
-            {0xFF2C1B3D, 0xFF5B2A55, 0xFFB3543A},
-            {0xFF0B1F14, 0xFF154D2E, 0xFF2E7D4F},
-            {0xFF111111, 0xFF222222, 0xFF3A3A3A}
+    private static final String[] CATEGORY_ORDER = {
+            "Suggestions", "Social", "Games", "Entertainment", "Creativity", "Productivity", "Utilities", "Other"
+    };
+    private static final String[][] CATEGORY_RULES = {
+            {"Social", "discord|facebook|instagram|whatsapp|messenger|snapchat|twitter|tiktok|telegram|reddit|linkedin|threads|signal|social|meet|zoom|skype|viber|wechat"},
+            {"Games", "game|roblox|minecraft|fortnite|pubg|clash|candy|chess|solitaire|pokemon|genshin|free fire|call of duty|subway|sonic|mario|among us|stumble|brawl|8 ball|pool"},
+            {"Entertainment", "youtube|netflix|spotify|music|video|player|movie|disney|hbo|prime video|twitch|soundcloud|podcast|gallery|photos|photo|camera|reels|shorts|vlc|mx player|film"},
+            {"Creativity", "canva|capcut|lightroom|snapseed|picsart|ibis|sketch|paint|recorder|inshot|vn|photo editor|collage|editor"},
+            {"Productivity", "calendar|clock|calculator|notes|keep|drive|docs|sheets|slides|gmail|mail|outlook|office|word|excel|powerpoint|todo|tasks|notion|slack|teams|files|file manager|cx file|my files|contacts"},
+            {"Utilities", "settings|chrome|browser|firefox|edge|safari|maps|weather|phone|dialer|messages|sms|store|play|f-droid|apk|installer|vpn|scanner|qr|translate|keyboard|launcher|shell|terminal|adb|shizuku|signer|magisk|gboard|swift|backup|deepseek|gemini|chatgpt|assistant"}
     };
 
-    private Prefs prefs;
+    Prefs prefs;
 
-    // Layers
     private FrameLayout root;
     private ImageView wallpaperView;
-    private View gradientView;
     private FrameLayout homeLayer;
-    private FrameLayout drawerLayer;
-    private ScrollView settingsLayer;
-
-    // Home
-    private LinearLayout clockWidget;
-    private TextView clockView;
-    private TextView dateView;
-    private GridView homeGrid;
-    private GridAdapter homeAdapter;
+    private FrameLayout pagesHost;
+    private GridView pageGrid;
+    private PageAdapter pageAdapter;
+    private ScrollView libraryPage;
+    private LinearLayout libraryContent;
+    private LinearLayout bottomArea;
+    private LinearLayout searchPill;
+    private ImageView searchIcon;
+    private TextView searchText;
     private LinearLayout dotsRow;
     private LinearLayout dockRow;
+    private TextView doneButton;
+    private StatusBarView statusBar;
 
-    // Drawer
-    private EditText search;
-    private GridView drawerGrid;
-    private GridAdapter drawerAdapter;
-    private boolean drawerOpen = false;
+    private FrameLayout spotlightLayer;
+    private LinearLayout spotlightField;
+    private EditText spotlightInput;
+    private ImageView spotlightSearchIcon;
+    private ImageView spotlightMicIcon;
+    private TextView spotlightTitle;
+    private GridView spotlightGrid;
+    private PageAdapter spotlightAdapter;
+    private boolean spotlightOpen = false;
 
-    // Settings
+    private FrameLayout folderLayer;
+    private LinearLayout folderPanel;
+    private TextView folderTitle;
+    private TextView folderDone;
+    private GridView folderGrid;
+    private PageAdapter folderAdapter;
+    private boolean folderOpen = false;
+
+    private FrameLayout contextLayer;
+    private boolean contextOpen = false;
+
+    private ScrollView settingsLayer;
     private LinearLayout settingsContent;
     private boolean settingsOpen = false;
+    private final SettingsPanel settingsPanel = new SettingsPanel(this);
 
-    // Data
+    private boolean jiggleMode = false;
+
+    private final List<View> glassViews = new ArrayList<>();
+    private final List<Integer> glassRadii = new ArrayList<>();
+
     private final List<AppEntry> allApps = new ArrayList<>();
     private final Map<String, AppEntry> appIndex = new HashMap<>();
     private final List<String> homeKeys = new ArrayList<>();
     private final List<List<AppEntry>> pages = new ArrayList<>();
-    private int currentPage = 0;
+    private final List<AppEntry> dockApps = new ArrayList<>();
+    private AppEntry settingsEntry;
 
-    // Gestures
+    private int currentPage = 0;
+    private boolean onLibrary = false;
+    private boolean wallpaperDarkIcons = false;
+
     private float downX;
     private float downY;
 
     private final SimpleDateFormat timeFormat24 = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat timeFormat12 = new SimpleDateFormat("h:mm", Locale.getDefault());
-    private final SimpleDateFormat dateFormat = new SimpleDateFormat("EEEE, d MMMM", Locale.getDefault());
 
-    private final BroadcastReceiver timeReceiver = new BroadcastReceiver() {
+    private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            updateClock();
+            updateStatusBar();
         }
     };
+
+    // ------------------------------------------------------------ lifecycle
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -134,36 +161,60 @@ public class MainActivity extends Activity {
 
         Window window = getWindow();
         window.setStatusBarColor(Color.TRANSPARENT);
-        window.getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        window.setNavigationBarColor(Color.TRANSPARENT);
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF0B1026);
+        root.setBackgroundColor(Color.BLACK);
 
         wallpaperView = new ImageView(this);
         wallpaperView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        wallpaperView.setVisibility(View.GONE);
         root.addView(wallpaperView, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        gradientView = new View(this);
-        root.addView(gradientView, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         homeLayer = buildHomeLayer();
         root.addView(homeLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        drawerLayer = buildDrawerLayer();
-        drawerLayer.setVisibility(View.GONE);
-        root.addView(drawerLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
+        spotlightLayer = buildSpotlightLayer();
+        root.addView(spotlightLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        folderLayer = buildFolderLayer();
+        root.addView(folderLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        contextLayer = new FrameLayout(this);
+        contextLayer.setBackgroundColor(0x40000000);
+        contextLayer.setVisibility(View.GONE);
+        contextLayer.setClickable(true);
+        contextLayer.setOnClickListener(v -> closeContextMenu());
+        root.addView(contextLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         settingsLayer = buildSettingsLayer();
-        settingsLayer.setVisibility(View.GONE);
-        root.addView(settingsLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
+        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(MATCH, MATCH);
+        slp.topMargin = statusBarHeight();
+        root.addView(settingsLayer, slp);
+
+        statusBar = new StatusBarView(this);
+        root.addView(statusBar, new FrameLayout.LayoutParams(MATCH, statusBarHeight(), Gravity.TOP));
 
         setContentView(root);
-
-        applyTheme();
+        applyImmersive();
         applyWallpaper();
-        applyClockVisibility();
+    }
+
+    private void applyImmersive() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyImmersive();
+        }
     }
 
     @Override
@@ -173,24 +224,28 @@ public class MainActivity extends Activity {
         filter.addAction(Intent.ACTION_TIME_TICK);
         filter.addAction(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(Intent.ACTION_BATTERY_CHANGED);
+        filter.addAction(Intent.ACTION_BATTERY_LOW);
+        filter.addAction(Intent.ACTION_BATTERY_OKAY);
         if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(timeReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
-            registerReceiver(timeReceiver, filter);
+            registerReceiver(statusReceiver, filter);
         }
-        updateClock();
+        updateStatusBar();
         loadApps();
         rebuildHomePages();
-        if (settingsOpen) {
-            rebuildSettings();
+        if (onLibrary) {
+            rebuildLibrary();
         }
+        applyAppearance();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         try {
-            unregisterReceiver(timeReceiver);
+            unregisterReceiver(statusReceiver);
         } catch (Exception ignored) {
         }
     }
@@ -198,33 +253,42 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (settingsOpen) {
-            settingsOpen = false;
-            settingsLayer.animate().cancel();
-            settingsLayer.setVisibility(View.GONE);
-        }
-        if (drawerOpen) {
-            drawerOpen = false;
-            drawerLayer.animate().cancel();
-            drawerLayer.setVisibility(View.GONE);
-        }
-        search.setText("");
-        search.clearFocus();
-        hideKeyboard();
-        homeGrid.setSelection(0);
+        closeOverlaysImmediate();
+        exitJiggle();
+        currentPage = 0;
+        showPage(0);
+        statusBar.setIconColor(currentStatusIconColor());
     }
 
     @Override
     public void onBackPressed() {
+        if (contextOpen) {
+            closeContextMenu();
+            return;
+        }
+        if (folderOpen) {
+            closeFolder();
+            return;
+        }
+        if (spotlightOpen) {
+            closeSpotlight(true);
+            return;
+        }
         if (settingsOpen) {
             closeSettings();
             return;
         }
-        if (drawerOpen) {
-            closeDrawer();
+        if (jiggleMode) {
+            exitJiggle();
             return;
         }
-        // A home screen does not leave on back.
+        if (onLibrary) {
+            prevPage();
+            return;
+        }
+        if (currentPage > 0) {
+            showPage(0);
+        }
     }
 
     @Override
@@ -236,805 +300,306 @@ public class MainActivity extends Activity {
                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {
             }
-            prefs.setWallpaper(uri.toString());
-            applyWallpaper();
-            rebuildSettings();
+            prefs.setCustomWallpaper(uri.toString());
+            onWallpaperSelected();
         }
     }
 
     @Override
-    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+    public boolean dispatchTouchEvent(MotionEvent ev) {
         int action = ev.getActionMasked();
-        if (action == android.view.MotionEvent.ACTION_DOWN) {
+        if (action == MotionEvent.ACTION_DOWN) {
             downX = ev.getX();
             downY = ev.getY();
-        } else if (action == android.view.MotionEvent.ACTION_UP) {
+        } else if (action == MotionEvent.ACTION_UP) {
             float dx = ev.getX() - downX;
             float dy = ev.getY() - downY;
-            float slop = dp(56);
-            if (drawerOpen) {
-                boolean atTop = !drawerGrid.canScrollVertically(-1);
-                if (dy > slop * 1.4f && Math.abs(dy) > Math.abs(dx)
-                        && search.getText().length() == 0 && atTop) {
-                    closeDrawer();
+            float slop = dp(48);
+            if (settingsOpen || contextOpen || folderOpen || spotlightOpen) {
+                // Overlays handle their own touches.
+            } else if (onLibrary) {
+                if (dx > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    prevPage();
                 }
-            } else if (!settingsOpen) {
-                if (dy < -slop && Math.abs(dy) > Math.abs(dx)) {
-                    openDrawer();
-                } else if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
+            } else {
+                if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
                     if (dx < 0) {
-                        goToPage(currentPage + 1);
+                        nextPage();
                     } else {
-                        goToPage(currentPage - 1);
+                        prevPage();
                     }
+                } else if (dy > slop && Math.abs(dy) > Math.abs(dx) * 1.2f && !jiggleMode) {
+                    openSpotlight();
                 }
             }
         }
         return super.dispatchTouchEvent(ev);
     }
 
-    // ------------------------------------------------------------------ home
+    private void closeOverlaysImmediate() {
+        if (spotlightOpen) {
+            closeSpotlight(false);
+        }
+        if (folderOpen) {
+            closeFolderImmediate();
+        }
+        if (contextOpen) {
+            contextOpen = false;
+            contextLayer.animate().cancel();
+            contextLayer.setVisibility(View.GONE);
+            contextLayer.removeAllViews();
+        }
+        if (settingsOpen) {
+            settingsOpen = false;
+            settingsLayer.animate().cancel();
+            settingsLayer.setVisibility(View.GONE);
+            statusBar.setIconColor(currentStatusIconColor());
+        }
+        updateBlur();
+    }
+
+    // ------------------------------------------------------------ home layer
 
     private FrameLayout buildHomeLayer() {
         FrameLayout layer = new FrameLayout(this);
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(10), statusBarHeight() + dp(6), dp(10), dp(10));
-        layer.addView(column, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        clockWidget = new LinearLayout(this);
-        clockWidget.setOrientation(LinearLayout.VERTICAL);
-        clockWidget.setGravity(Gravity.CENTER_HORIZONTAL);
-        clockWidget.setPadding(dp(24), dp(6), dp(24), dp(4));
-        clockWidget.setOnLongClickListener(v -> {
-            showHomeMenu();
-            return true;
-        });
+        pagesHost = new FrameLayout(this);
+        layer.addView(pagesHost, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        clockView = new TextView(this);
-        clockView.setTextColor(Color.WHITE);
-        clockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 54);
-        clockView.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        clockView.setGravity(Gravity.CENTER_HORIZONTAL);
-        clockView.setIncludeFontPadding(false);
-        clockView.setShadowLayer(dp(6), 0, dp(2), 0x80000000);
-        clockWidget.addView(clockView, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        dateView = new TextView(this);
-        dateView.setTextColor(0xFFD5DBF5);
-        dateView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        dateView.setGravity(Gravity.CENTER_HORIZONTAL);
-        dateView.setShadowLayer(dp(4), 0, dp(1), 0x80000000);
-        LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(MATCH, WRAP);
-        dateLp.topMargin = dp(4);
-        clockWidget.addView(dateView, dateLp);
-
-        column.addView(clockWidget, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        homeGrid = new GridView(this);
-        homeGrid.setNumColumns(prefs.getColumns());
-        homeGrid.setVerticalSpacing(dp(6));
-        homeGrid.setHorizontalSpacing(dp(2));
-        homeGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        homeGrid.setSelector(new ColorDrawable(Color.TRANSPARENT));
-        homeGrid.setClipToPadding(false);
-        homeGrid.setVerticalScrollBarEnabled(false);
-        homeGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        homeGrid.setPadding(0, dp(4), 0, dp(4));
-        homeGrid.setFocusable(false);
-        homeGrid.setFocusableInTouchMode(false);
-        homeAdapter = new GridAdapter(true);
-        homeGrid.setAdapter(homeAdapter);
-        homeGrid.setOnItemClickListener((parent, view, position, id) -> {
-            if (position < homeAdapter.items.size()) {
-                launch(homeAdapter.items.get(position));
-            } else {
-                openDrawer();
+        pageGrid = new GridView(this);
+        pageGrid.setNumColumns(COLS);
+        pageGrid.setVerticalSpacing(dp(10));
+        pageGrid.setHorizontalSpacing(0);
+        pageGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        pageGrid.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        pageGrid.setClipToPadding(false);
+        pageGrid.setVerticalScrollBarEnabled(false);
+        pageGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        pageGrid.setPadding(0, statusBarHeight() + dp(4), 0, dp(168));
+        pageGrid.setFocusable(false);
+        pageGrid.setFocusableInTouchMode(false);
+        pageAdapter = new PageAdapter(true);
+        pageGrid.setAdapter(pageAdapter);
+        pageGrid.setOnItemClickListener((parent, view, position, id) -> {
+            if (jiggleMode) {
+                return;
+            }
+            if (position < pageAdapter.items.size()) {
+                launch(pageAdapter.items.get(position));
             }
         });
-        homeGrid.setOnItemLongClickListener((parent, view, position, id) -> {
-            if (position < homeAdapter.items.size()) {
-                showHomeAppMenu(homeAdapter.items.get(position));
-            } else {
-                showHomeMenu();
+        pageGrid.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (!jiggleMode && position < pageAdapter.items.size()) {
+                showContextMenu(pageAdapter.items.get(position), true);
             }
             return true;
         });
-        column.addView(homeGrid, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        pagesHost.addView(pageGrid, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        libraryPage = new ScrollView(this);
+        libraryPage.setClipToPadding(false);
+        libraryPage.setVerticalScrollBarEnabled(false);
+        libraryPage.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        libraryPage.setBackgroundColor(0x14000000);
+        libraryPage.setVisibility(View.GONE);
+        libraryContent = new LinearLayout(this);
+        libraryContent.setOrientation(LinearLayout.VERTICAL);
+        libraryContent.setPadding(dp(14), statusBarHeight() + dp(8), dp(14), dp(28));
+        libraryPage.addView(libraryContent, new FrameLayout.LayoutParams(MATCH, WRAP));
+        pagesHost.addView(libraryPage, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        bottomArea = new LinearLayout(this);
+        bottomArea.setOrientation(LinearLayout.VERTICAL);
+        bottomArea.setGravity(Gravity.CENTER_HORIZONTAL);
+        bottomArea.setPadding(dp(12), 0, dp(12), dp(12));
+
+        searchPill = new LinearLayout(this);
+        searchPill.setOrientation(LinearLayout.HORIZONTAL);
+        searchPill.setGravity(Gravity.CENTER_VERTICAL);
+        searchPill.setClickable(true);
+        searchPill.setPadding(dp(12), dp(7), dp(14), dp(7));
+        registerGlass(searchPill, 20);
+
+        searchIcon = new ImageView(this);
+        searchIcon.setImageResource(R.drawable.ic_search);
+        searchPill.addView(searchIcon, new LinearLayout.LayoutParams(dp(15), dp(15)));
+
+        searchText = new TextView(this);
+        searchText.setText("Search");
+        searchText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        searchText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        stlp.leftMargin = dp(6);
+        searchPill.addView(searchText, stlp);
+
+        searchPill.setOnClickListener(v -> {
+            if (!jiggleMode) {
+                openSpotlight();
+            }
+        });
+        searchPill.setOnLongClickListener(v -> {
+            enterJiggle();
+            return true;
+        });
+        bottomArea.addView(searchPill, new LinearLayout.LayoutParams(WRAP, WRAP));
 
         dotsRow = new LinearLayout(this);
         dotsRow.setOrientation(LinearLayout.HORIZONTAL);
         dotsRow.setGravity(Gravity.CENTER);
         dotsRow.setMinimumHeight(dp(18));
-        dotsRow.setPadding(0, dp(2), 0, dp(6));
-        column.addView(dotsRow, new LinearLayout.LayoutParams(MATCH, WRAP));
+        dotsRow.setPadding(0, dp(6), 0, dp(8));
+        dotsRow.setOnLongClickListener(v -> {
+            enterJiggle();
+            return true;
+        });
+        bottomArea.addView(dotsRow, new LinearLayout.LayoutParams(WRAP, WRAP));
 
         dockRow = new LinearLayout(this);
         dockRow.setOrientation(LinearLayout.HORIZONTAL);
         dockRow.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable dockBg = new GradientDrawable();
-        dockBg.setColor(0x1FFFFFFF);
-        dockBg.setCornerRadius(dp(30));
-        dockBg.setStroke(dp(1), 0x22FFFFFF);
-        dockRow.setBackground(dockBg);
-        dockRow.setPadding(dp(6), dp(6), dp(6), dp(6));
-        column.addView(dockRow, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        return layer;
-    }
-
-    private void showHomeMenu() {
-        new AlertDialog.Builder(this)
-                .setTitle("Home screen")
-                .setItems(new String[]{"App drawer", "Home settings", "Change wallpaper"}, (dialog, which) -> {
-                    if (which == 0) {
-                        openDrawer();
-                    } else if (which == 1) {
-                        openSettings();
-                    } else {
-                        openSettings();
-                    }
-                })
-                .show();
-    }
-
-    private void buildDock() {
-        dockRow.removeAllViews();
-        for (final AppEntry entry : resolveDockApps()) {
-            FrameLayout slot = new FrameLayout(this);
-            ImageView icon = new ImageView(this);
-            icon.setImageDrawable(entry.icon);
-            slot.addView(icon, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
-            slot.setForeground(ripple());
-            slot.setOnClickListener(v -> launch(entry));
-            slot.setOnLongClickListener(v -> {
-                showAppMenu(entry);
-                return true;
-            });
-            dockRow.addView(slot, new LinearLayout.LayoutParams(0, dp(56), 1f));
-        }
-
-        FrameLayout drawerSlot = new FrameLayout(this);
-        ImageView drawerIcon = new ImageView(this);
-        drawerIcon.setImageResource(R.drawable.ic_drawer);
-        drawerIcon.setColorFilter(Color.WHITE);
-        drawerSlot.addView(drawerIcon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-        drawerSlot.setForeground(ripple());
-        drawerSlot.setOnClickListener(v -> openDrawer());
-        dockRow.addView(drawerSlot, new LinearLayout.LayoutParams(0, dp(56), 1f));
-    }
-
-    private List<AppEntry> resolveDockApps() {
-        List<AppEntry> out = new ArrayList<>();
-        List<Intent> intents = new ArrayList<>();
-
-        intents.add(new Intent(Intent.ACTION_DIAL));
-
-        Intent messaging = new Intent(Intent.ACTION_MAIN);
-        messaging.addCategory(Intent.CATEGORY_APP_MESSAGING);
-        intents.add(messaging);
-
-        Intent browser = new Intent(Intent.ACTION_MAIN);
-        browser.addCategory(Intent.CATEGORY_APP_BROWSER);
-        intents.add(browser);
-
-        intents.add(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
-
-        PackageManager pm = getPackageManager();
-        Set<String> seenPackages = new HashSet<>();
-        for (Intent intent : intents) {
-            List<ResolveInfo> resolved;
-            try {
-                resolved = pm.queryIntentActivities(intent, 0);
-            } catch (Exception e) {
-                resolved = null;
-            }
-            if (resolved == null || resolved.isEmpty()) {
-                continue;
-            }
-            ResolveInfo info = resolved.get(0);
-            if (info.activityInfo == null) {
-                continue;
-            }
-            String pkg = info.activityInfo.packageName;
-            if (getPackageName().equals(pkg) || seenPackages.contains(pkg)) {
-                continue;
-            }
-            AppEntry entry = findByPackage(pkg);
-            if (entry != null) {
-                seenPackages.add(pkg);
-                out.add(entry);
-            }
-        }
-        return out;
-    }
-
-    private AppEntry findByPackage(String pkg) {
-        for (AppEntry entry : allApps) {
-            if (entry.component.getPackageName().equals(pkg)) {
-                return entry;
-            }
-        }
-        return null;
-    }
-
-    // ---------------------------------------------------------------- drawer
-
-    private FrameLayout buildDrawerLayer() {
-        FrameLayout layer = new FrameLayout(this);
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(12), statusBarHeight() + dp(12), dp(12), dp(8));
-        layer.addView(column, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        search = makeSearchField("Search apps");
-        search.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                refreshDrawer();
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-            }
-        });
-        column.addView(search, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(6), dp(12), dp(2), dp(4));
-
-        TextView allLabel = new TextView(this);
-        allLabel.setText("ALL APPS");
-        allLabel.setTextColor(0xFFAEB7DD);
-        allLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        allLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        allLabel.setLetterSpacing(0.1f);
-        header.addView(allLabel, new LinearLayout.LayoutParams(0, WRAP, 1f));
-
-        TextView settingsButton = new TextView(this);
-        settingsButton.setText("Settings");
-        settingsButton.setTextColor(0xFF9FB0FF);
-        settingsButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        settingsButton.setTypeface(Typeface.DEFAULT_BOLD);
-        settingsButton.setPadding(dp(10), dp(6), dp(10), dp(6));
-        settingsButton.setOnClickListener(v -> {
-            closeDrawer();
-            openSettings();
-        });
-        header.addView(settingsButton);
-        column.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        drawerGrid = new GridView(this);
-        drawerGrid.setNumColumns(DRAWER_COLUMNS);
-        drawerGrid.setVerticalSpacing(dp(10));
-        drawerGrid.setHorizontalSpacing(dp(2));
-        drawerGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        drawerGrid.setSelector(new ColorDrawable(Color.TRANSPARENT));
-        drawerGrid.setClipToPadding(false);
-        drawerGrid.setVerticalScrollBarEnabled(false);
-        drawerGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        drawerGrid.setPadding(0, dp(4), 0, dp(12));
-        drawerAdapter = new GridAdapter(false);
-        drawerGrid.setAdapter(drawerAdapter);
-        drawerGrid.setOnItemClickListener((parent, view, position, id) -> launch(drawerAdapter.items.get(position)));
-        drawerGrid.setOnItemLongClickListener((parent, view, position, id) -> {
-            showDrawerAppMenu(drawerAdapter.items.get(position));
+        dockRow.setPadding(dp(10), dp(10), dp(10), dp(10));
+        registerGlass(dockRow, 34);
+        dockRow.setOnLongClickListener(v -> {
+            enterJiggle();
             return true;
         });
-        column.addView(drawerGrid, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        bottomArea.addView(dockRow, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        layer.addView(bottomArea, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM));
+
+        doneButton = new TextView(this);
+        doneButton.setText("Done");
+        doneButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        doneButton.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        doneButton.setPadding(dp(18), dp(8), dp(18), dp(8));
+        doneButton.setClickable(true);
+        doneButton.setVisibility(View.GONE);
+        doneButton.setOnClickListener(v -> exitJiggle());
+        registerGlass(doneButton, 20);
+        FrameLayout.LayoutParams doneLp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.END);
+        doneLp.topMargin = statusBarHeight() + dp(8);
+        doneLp.rightMargin = dp(14);
+        layer.addView(doneButton, doneLp);
 
         return layer;
     }
 
-    private EditText makeSearchField(String hint) {
-        EditText field = new EditText(this);
-        field.setHint(hint);
-        field.setHintTextColor(0x80FFFFFF);
-        field.setTextColor(Color.WHITE);
-        field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        field.setSingleLine(true);
-        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-
-        GradientDrawable pill = new GradientDrawable();
-        pill.setShape(GradientDrawable.RECTANGLE);
-        pill.setColor(0x26FFFFFF);
-        pill.setCornerRadius(dp(26));
-        pill.setStroke(dp(1), 0x33FFFFFF);
-        field.setBackground(pill);
-        field.setPadding(dp(18), dp(12), dp(18), dp(12));
-        return field;
+    private void registerGlass(View view, int radiusDp) {
+        glassViews.add(view);
+        glassRadii.add(radiusDp);
     }
 
-    private void openDrawer() {
-        if (drawerOpen) {
+    private GradientDrawable glass(float radiusPx) {
+        boolean dark = prefs.isDark();
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                dark ? new int[]{0x992C2C2E, 0x731C1C1E} : new int[]{0x99FFFFFF, 0x73FFFFFF});
+        g.setCornerRadius(radiusPx);
+        g.setStroke(Math.max(1, dp(1)), dark ? 0x40FFFFFF : 0xCCFFFFFF);
+        return g;
+    }
+
+    private GradientDrawable rounded(int color, float radiusPx) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(radiusPx);
+        g.setColor(color);
+        return g;
+    }
+
+    // ------------------------------------------------------------- pages
+
+    private void showPage(int page) {
+        onLibrary = false;
+        if (pages.isEmpty()) {
             return;
         }
-        drawerOpen = true;
-        search.setText("");
-        refreshDrawer();
-        drawerLayer.animate().cancel();
-        drawerLayer.setVisibility(View.VISIBLE);
-        drawerLayer.setTranslationY(dp(70));
-        drawerLayer.setAlpha(0f);
-        drawerLayer.animate().translationY(0f).alpha(1f).setDuration(180).start();
+        currentPage = Math.max(0, Math.min(page, pages.size() - 1));
+        pageGrid.setVisibility(View.VISIBLE);
+        libraryPage.setVisibility(View.GONE);
+        bottomArea.setVisibility(View.VISIBLE);
+        pageAdapter.setItems(pages.get(currentPage));
+        updateDots();
+        updateBlur();
     }
 
-    private void closeDrawer() {
-        if (!drawerOpen) {
+    private void showLibrary() {
+        exitJiggle();
+        onLibrary = true;
+        pageGrid.setVisibility(View.GONE);
+        libraryPage.setVisibility(View.GONE);
+        bottomArea.setVisibility(View.GONE);
+        rebuildLibrary();
+        libraryPage.setVisibility(View.VISIBLE);
+        libraryPage.scrollTo(0, 0);
+        updateBlur();
+    }
+
+    private void nextPage() {
+        if (onLibrary) {
             return;
         }
-        drawerOpen = false;
-        hideKeyboard();
-        search.setText("");
-        search.clearFocus();
-        drawerLayer.animate().cancel();
-        drawerLayer.animate().translationY(dp(70)).alpha(0f).setDuration(140)
-                .withEndAction(() -> drawerLayer.setVisibility(View.GONE)).start();
+        if (currentPage < pages.size() - 1) {
+            showPage(currentPage + 1);
+        } else {
+            showLibrary();
+        }
     }
 
-    private void refreshDrawer() {
-        if (drawerAdapter == null || search == null) {
+    private void prevPage() {
+        if (onLibrary) {
+            showPage(pages.size() - 1);
             return;
         }
-        String q = search.getText().toString().trim().toLowerCase(Locale.getDefault());
-        List<AppEntry> out = new ArrayList<>();
-        for (AppEntry entry : allApps) {
-            if (q.isEmpty() || entry.label.toLowerCase(Locale.getDefault()).contains(q)) {
-                out.add(entry);
-            }
-        }
-        drawerAdapter.setItems(out, false);
-        if (drawerGrid != null) {
-            drawerGrid.setSelection(0);
+        if (currentPage > 0) {
+            showPage(currentPage - 1);
         }
     }
 
-    // -------------------------------------------------------------- settings
-
-    private ScrollView buildSettingsLayer() {
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(0xFF0D101C);
-        sv.setFillViewport(true);
-        settingsContent = new LinearLayout(this);
-        settingsContent.setOrientation(LinearLayout.VERTICAL);
-        settingsContent.setPadding(dp(18), statusBarHeight() + dp(14), dp(18), dp(28));
-        sv.addView(settingsContent, new FrameLayout.LayoutParams(MATCH, WRAP));
-        return sv;
-    }
-
-    private void openSettings() {
-        rebuildSettings();
-        settingsOpen = true;
-        settingsLayer.animate().cancel();
-        settingsLayer.setVisibility(View.VISIBLE);
-        settingsLayer.setAlpha(0f);
-        settingsLayer.setTranslationY(dp(24));
-        settingsLayer.animate().alpha(1f).translationY(0f).setDuration(170).start();
-    }
-
-    private void closeSettings() {
-        if (!settingsOpen) {
+    private void updateDots() {
+        dotsRow.removeAllViews();
+        if (!prefs.showDots() || pages.size() <= 1) {
+            dotsRow.setVisibility(View.GONE);
             return;
         }
-        settingsOpen = false;
-        hideKeyboard();
-        settingsLayer.animate().cancel();
-        settingsLayer.setVisibility(View.GONE);
-        loadApps();
-        rebuildHomePages();
-    }
-
-    private void rebuildSettings() {
-        settingsContent.removeAllViews();
-
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, 0, 0, dp(4));
-
-        TextView title = new TextView(this);
-        title.setText("Settings");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        header.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1f));
-
-        TextView done = new TextView(this);
-        done.setText("Done");
-        done.setTextColor(0xFF9FB0FF);
-        done.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        done.setTypeface(Typeface.DEFAULT_BOLD);
-        done.setPadding(dp(14), dp(10), dp(4), dp(10));
-        done.setOnClickListener(v -> closeSettings());
-        header.addView(done);
-        settingsContent.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        // ---- Home screen
-        settingsContent.addView(sectionTitle("HOME SCREEN"));
-        LinearLayout homeCard = card();
-
-        LinearLayout columnsRow = settingRow("Grid columns", "Apps per row on the home screen");
-        LinearLayout segment = new LinearLayout(this);
-        segment.setOrientation(LinearLayout.HORIZONTAL);
-        for (final int n : new int[]{4, 5}) {
-            TextView b = new TextView(this);
-            b.setText(String.valueOf(n));
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            b.setTypeface(Typeface.DEFAULT_BOLD);
-            b.setGravity(Gravity.CENTER);
-            b.setTextColor(prefs.getColumns() == n ? Color.WHITE : 0xFFAEB7DD);
+        dotsRow.setVisibility(View.VISIBLE);
+        int active = homeLabelColor();
+        int inactive = Drawables.withAlpha(homeLabelColor(), 0x59);
+        for (int i = 0; i < pages.size(); i++) {
+            View dot = new View(this);
             GradientDrawable g = new GradientDrawable();
-            g.setCornerRadius(dp(10));
-            g.setColor(prefs.getColumns() == n ? 0xFF5B6CFF : 0x22FFFFFF);
-            b.setBackground(g);
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(40), dp(36));
-            blp.leftMargin = dp(6);
-            b.setOnClickListener(v -> {
-                prefs.setColumns(n);
-                applyColumns();
-                rebuildSettings();
-            });
-            segment.addView(b, blp);
-        }
-        columnsRow.addView(segment);
-        homeCard.addView(columnsRow, rowLp(false));
-
-        homeCard.addView(makeSwitchRow("Show app labels", prefs.showLabels(), value -> {
-            prefs.setShowLabels(value);
-            rebuildHomePages();
-        }), rowLp(true));
-
-        homeCard.addView(makeSwitchRow("Show clock widget", prefs.showClock(), value -> {
-            prefs.setShowClock(value);
-            applyClockVisibility();
-        }), rowLp(true));
-
-        settingsContent.addView(homeCard, cardLp());
-
-        // ---- Appearance
-        settingsContent.addView(sectionTitle("APPEARANCE"));
-        LinearLayout themeCard = card();
-
-        TextView themeLabel = new TextView(this);
-        themeLabel.setText("Gradient theme");
-        themeLabel.setTextColor(Color.WHITE);
-        themeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        themeCard.addView(themeLabel);
-
-        LinearLayout swatches = new LinearLayout(this);
-        swatches.setOrientation(LinearLayout.HORIZONTAL);
-        swatches.setPadding(0, dp(12), 0, dp(2));
-        for (int i = 0; i < THEME_COLORS.length; i++) {
-            final int index = i;
-            View swatch = new View(this);
-            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, THEME_COLORS[i]);
             g.setShape(GradientDrawable.OVAL);
-            boolean selected = prefs.getTheme() == i;
-            g.setStroke(dp(selected ? 3 : 1), selected ? Color.WHITE : 0x44FFFFFF);
-            swatch.setBackground(g);
-            swatch.setForeground(ripple());
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(42), dp(42));
-            slp.rightMargin = dp(12);
-            swatch.setOnClickListener(v -> {
-                prefs.setTheme(index);
-                applyTheme();
-                rebuildSettings();
-            });
-            swatches.addView(swatch, slp);
-        }
-        themeCard.addView(swatches);
-
-        TextView themeName = new TextView(this);
-        themeName.setText(THEME_NAMES[clampTheme(prefs.getTheme())] + "  -  tap a swatch to change");
-        themeName.setTextColor(0xFF8A93B8);
-        themeName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        themeName.setPadding(0, dp(10), 0, 0);
-        themeCard.addView(themeName);
-
-        settingsContent.addView(themeCard, cardLp());
-
-        LinearLayout wallpaperCard = card();
-
-        TextView wpLabel = new TextView(this);
-        wpLabel.setText("Wallpaper image");
-        wpLabel.setTextColor(Color.WHITE);
-        wpLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        wallpaperCard.addView(wpLabel);
-
-        TextView wpSub = new TextView(this);
-        wpSub.setText("Pick any photo from your device. A gradient tint keeps icons readable.");
-        wpSub.setTextColor(0xFF8A93B8);
-        wpSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        wpSub.setPadding(0, dp(2), 0, dp(12));
-        wallpaperCard.addView(wpSub);
-
-        LinearLayout wpRow = new LinearLayout(this);
-        wpRow.setOrientation(LinearLayout.HORIZONTAL);
-        wpRow.setGravity(Gravity.CENTER_VERTICAL);
-        wpRow.addView(pillButton("Choose image", 0xFF5B6CFF, Color.WHITE, this::pickWallpaper));
-        if (prefs.getWallpaper() != null) {
-            TextView remove = pillButton("Remove", 0x22FFFFFF, 0xFFE6E9FF, () -> {
-                prefs.setWallpaper(null);
-                applyWallpaper();
-                rebuildSettings();
-            });
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(WRAP, WRAP);
-            rlp.leftMargin = dp(10);
-            wpRow.addView(remove, rlp);
-        }
-        wallpaperCard.addView(wpRow);
-        settingsContent.addView(wallpaperCard, cardLp());
-
-        // ---- Home layout
-        settingsContent.addView(sectionTitle("HOME LAYOUT"));
-        LinearLayout layoutCard = card();
-        LinearLayout resetRow = settingRow("Reset home screen", "Restore the default first page of apps and remove your edits");
-        resetRow.addView(pillButton("Reset", 0x22FFFFFF, 0xFFE6E9FF, () -> {
-            prefs.resetHome();
-            loadHomeKeys();
-            rebuildHomePages();
-            Toast.makeText(this, "Home screen reset", Toast.LENGTH_SHORT).show();
-        }));
-        layoutCard.addView(resetRow, rowLp(false));
-        settingsContent.addView(layoutCard, cardLp());
-
-        // ---- Default launcher
-        settingsContent.addView(sectionTitle("DEFAULT LAUNCHER"));
-        LinearLayout defaultCard = card();
-        boolean isDefault = isDefaultHome();
-        LinearLayout statusRow = settingRow(
-                isDefault ? "Basic Launcher is your default home" : "Basic Launcher is not your default home",
-                isDefault ? "Pressing Home opens this launcher."
-                        : "Set it as the default home app so the Home button always returns here.");
-        defaultCard.addView(statusRow, rowLp(false));
-
-        LinearLayout defaultBtnRow = new LinearLayout(this);
-        defaultBtnRow.setPadding(0, dp(4), 0, dp(8));
-        defaultBtnRow.addView(pillButton(isDefault ? "Home settings" : "Set as default home", 0xFF5B6CFF, Color.WHITE,
-                () -> openHomeSettings()));
-        defaultCard.addView(defaultBtnRow);
-        settingsContent.addView(defaultCard, cardLp());
-
-        // ---- About
-        settingsContent.addView(sectionTitle("ABOUT"));
-        LinearLayout aboutCard = card();
-        TextView aboutTitle = new TextView(this);
-        aboutTitle.setText("Basic Launcher 1.1");
-        aboutTitle.setTextColor(Color.WHITE);
-        aboutTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        aboutCard.addView(aboutTitle, rowLp(false));
-        TextView aboutBody = new TextView(this);
-        aboutBody.setText("Hand-written home screen. No third-party libraries.");
-        aboutBody.setTextColor(0xFF8A93B8);
-        aboutBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        aboutBody.setPadding(0, dp(4), 0, dp(6));
-        aboutCard.addView(aboutBody);
-        settingsContent.addView(aboutCard, cardLp());
-    }
-
-    private TextView sectionTitle(String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextColor(0xFF7F89B3);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setLetterSpacing(0.12f);
-        tv.setPadding(dp(4), dp(22), 0, dp(8));
-        return tv;
-    }
-
-    private LinearLayout card() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(18));
-        g.setColor(0xFF161A2B);
-        card.setBackground(g);
-        card.setPadding(dp(16), dp(10), dp(16), dp(10));
-        return card;
-    }
-
-    private LinearLayout.LayoutParams cardLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
-        lp.topMargin = dp(2);
-        return lp;
-    }
-
-    private LinearLayout.LayoutParams rowLp(boolean spaced) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
-        if (spaced) {
-            lp.topMargin = dp(2);
-        }
-        return lp;
-    }
-
-    private LinearLayout settingRow(String title, String subtitle) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(10), 0, dp(10));
-
-        LinearLayout textCol = new LinearLayout(this);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        textCol.addView(t, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        if (subtitle != null) {
-            TextView s = new TextView(this);
-            s.setText(subtitle);
-            s.setTextColor(0xFF8A93B8);
-            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(MATCH, WRAP);
-            slp.topMargin = dp(2);
-            textCol.addView(s, slp);
-        }
-
-        row.addView(textCol, new LinearLayout.LayoutParams(0, WRAP, 1f));
-        return row;
-    }
-
-    private View makeSwitchRow(String title, boolean checked, BoolFn onChange) {
-        LinearLayout row = settingRow(title, null);
-        Switch sw = new Switch(this);
-        sw.setChecked(checked);
-        sw.setOnCheckedChangeListener((buttonView, isChecked) -> onChange.run(isChecked));
-        row.addView(sw, new LinearLayout.LayoutParams(WRAP, WRAP));
-        return row;
-    }
-
-    private TextView pillButton(String text, int bg, int fg, Runnable onClick) {
-        TextView b = new TextView(this);
-        b.setText(text);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(fg);
-        b.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(22));
-        g.setColor(bg);
-        b.setBackground(g);
-        b.setPadding(dp(18), dp(10), dp(18), dp(10));
-        b.setOnClickListener(v -> onClick.run());
-        return b;
-    }
-
-    private void openHomeSettings() {
-        try {
-            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
-        } catch (Exception e) {
-            try {
-                startActivity(new Intent(Settings.ACTION_SETTINGS));
-            } catch (Exception ignored) {
-            }
+            g.setColor(i == currentPage ? active : inactive);
+            dot.setBackground(g);
+            int size = dp(i == currentPage ? 7 : 6);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            lp.leftMargin = dp(4);
+            lp.rightMargin = dp(4);
+            lp.gravity = Gravity.CENTER_VERTICAL;
+            dotsRow.addView(dot, lp);
         }
     }
 
-    private boolean isDefaultHome() {
-        Intent intent = new Intent(Intent.ACTION_MAIN);
-        intent.addCategory(Intent.CATEGORY_HOME);
-        ResolveInfo info = getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
-        return info != null && info.activityInfo != null
-                && getPackageName().equals(info.activityInfo.packageName);
+    private void updateBottomVisibility() {
+        searchPill.setVisibility(prefs.showSearchPill() ? View.VISIBLE : View.GONE);
     }
 
-    // ------------------------------------------------------------- appearance
-
-    private int clampTheme(int index) {
-        return Math.max(0, Math.min(index, THEME_COLORS.length - 1));
-    }
-
-    private int withAlpha(int color, int alpha) {
-        return (color & 0x00FFFFFF) | (alpha << 24);
-    }
-
-    private void applyTheme() {
-        int[] colors = THEME_COLORS[clampTheme(prefs.getTheme())];
-        gradientView.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors));
-        root.setBackgroundColor(colors[0]);
-        getWindow().setNavigationBarColor(colors[0]);
-        GradientDrawable drawerBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{
-                withAlpha(colors[0], 0xF2),
-                withAlpha(colors[1], 0xF2),
-                withAlpha(colors[2], 0xF2)
-        });
-        drawerLayer.setBackground(drawerBg);
-        applyWallpaperTint();
-    }
-
-    private void applyWallpaperTint() {
-        boolean hasImage = wallpaperView.getDrawable() != null;
-        gradientView.setAlpha(hasImage ? 0.42f : 1f);
-    }
-
-    private void applyWallpaper() {
-        String uriString = prefs.getWallpaper();
-        if (uriString == null) {
-            wallpaperView.setImageDrawable(null);
-            wallpaperView.setVisibility(View.GONE);
-            applyWallpaperTint();
+    private void updateBlur() {
+        if (Build.VERSION.SDK_INT < 31) {
             return;
         }
-        try {
-            Uri uri = Uri.parse(uriString);
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            InputStream in = getContentResolver().openInputStream(uri);
-            if (in == null) {
-                throw new IOException("no stream");
-            }
-            try {
-                BitmapFactory.decodeStream(in, null, bounds);
-            } finally {
-                in.close();
-            }
-            int sample = 1;
-            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
-            while (maxDim / sample > 2048) {
-                sample *= 2;
-            }
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = sample;
-            Bitmap bitmap;
-            InputStream in2 = getContentResolver().openInputStream(uri);
-            if (in2 == null) {
-                throw new IOException("no stream");
-            }
-            try {
-                bitmap = BitmapFactory.decodeStream(in2, null, opts);
-            } finally {
-                in2.close();
-            }
-            if (bitmap == null) {
-                throw new IOException("decode failed");
-            }
-            wallpaperView.setImageBitmap(bitmap);
-            wallpaperView.setVisibility(View.VISIBLE);
-        } catch (Exception e) {
-            prefs.setWallpaper(null);
-            wallpaperView.setImageDrawable(null);
-            wallpaperView.setVisibility(View.GONE);
-        }
-        applyWallpaperTint();
+        boolean blurHome = spotlightOpen || folderOpen || contextOpen;
+        boolean blurWallpaper = blurHome || onLibrary;
+        wallpaperView.setRenderEffect(blurWallpaper
+                ? RenderEffect.createBlurEffect(dp(26), dp(26), Shader.TileMode.CLAMP) : null);
+        homeLayer.setRenderEffect(blurHome
+                ? RenderEffect.createBlurEffect(dp(12), dp(12), Shader.TileMode.CLAMP) : null);
     }
 
-    private void pickWallpaper() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("image/*");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try {
-            startActivityForResult(intent, REQ_PICK_WALLPAPER);
-        } catch (Exception e) {
-            Toast.makeText(this, "No file picker available", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void applyClockVisibility() {
-        clockWidget.setVisibility(prefs.showClock() ? View.VISIBLE : View.GONE);
-    }
-
-    private void applyColumns() {
-        homeGrid.setNumColumns(prefs.getColumns());
-        rebuildHomePages();
-    }
-
-    // ------------------------------------------------------------------ apps
+    // ------------------------------------------------------------- app data
 
     private void loadApps() {
         PackageManager pm = getPackageManager();
         Intent intent = new Intent(Intent.ACTION_MAIN, null);
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
-
         List<ResolveInfo> resolved;
         try {
             resolved = pm.queryIntentActivities(intent, 0);
@@ -1055,20 +620,32 @@ public class MainActivity extends Activity {
             AppEntry entry = new AppEntry();
             entry.label = info.loadLabel(pm).toString();
             entry.component = new ComponentName(pkg, info.activityInfo.name);
-            entry.icon = info.loadIcon(pm);
+            entry.key = entry.component.flattenToString();
+            entry.icon = Drawables.roundIcon(info.loadIcon(pm), 0.225f);
             loaded.add(entry);
         }
         Collections.sort(loaded, (a, b) -> a.label.compareToIgnoreCase(b.label));
+
+        if (settingsEntry == null) {
+            settingsEntry = new AppEntry();
+            settingsEntry.label = "Launcher Settings";
+            settingsEntry.synthetic = true;
+            settingsEntry.key = "app://launcher-settings";
+            settingsEntry.icon = Drawables.roundIcon(Drawables.makeSettingsIcon(this, dp(128)), 0.225f);
+        }
+        loaded.add(settingsEntry);
 
         allApps.clear();
         allApps.addAll(loaded);
         appIndex.clear();
         for (AppEntry entry : allApps) {
-            appIndex.put(entry.key(), entry);
+            appIndex.put(entry.key, entry);
         }
         loadHomeKeys();
         buildDock();
-        refreshDrawer();
+        if (spotlightOpen) {
+            refreshSpotlight();
+        }
     }
 
     private void loadHomeKeys() {
@@ -1080,16 +657,20 @@ public class MainActivity extends Activity {
                 }
             }
         } else {
-            int pageSize = prefs.getColumns() * ROWS_PER_PAGE;
-            for (int i = 0; i < Math.min(pageSize, allApps.size()); i++) {
-                homeKeys.add(allApps.get(i).key());
+            for (AppEntry entry : allApps) {
+                if (!entry.synthetic) {
+                    homeKeys.add(entry.key);
+                }
+            }
+            if (settingsEntry != null) {
+                homeKeys.add(settingsEntry.key);
             }
         }
     }
 
     private void rebuildHomePages() {
         pages.clear();
-        int pageSize = prefs.getColumns() * ROWS_PER_PAGE;
+        int pageSize = COLS * ROWS;
         List<AppEntry> current = new ArrayList<>();
         for (String key : homeKeys) {
             AppEntry entry = appIndex.get(key);
@@ -1111,56 +692,126 @@ public class MainActivity extends Activity {
         if (currentPage < 0) {
             currentPage = 0;
         }
-        showPage(currentPage);
+        if (!onLibrary) {
+            showPage(currentPage);
+        }
     }
 
-    private void showPage(int page) {
-        if (pages.isEmpty()) {
+    private void buildDock() {
+        dockRow.removeAllViews();
+        dockApps.clear();
+
+        List<Intent> intents = new ArrayList<>();
+        intents.add(new Intent(Intent.ACTION_DIAL));
+        Intent browser = new Intent(Intent.ACTION_MAIN);
+        browser.addCategory(Intent.CATEGORY_APP_BROWSER);
+        intents.add(browser);
+        Intent messaging = new Intent(Intent.ACTION_MAIN);
+        messaging.addCategory(Intent.CATEGORY_APP_MESSAGING);
+        intents.add(messaging);
+        intents.add(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+        Intent music = new Intent(Intent.ACTION_MAIN);
+        music.addCategory(Intent.CATEGORY_APP_MUSIC);
+        intents.add(music);
+
+        PackageManager pm = getPackageManager();
+        Set<String> seen = new HashSet<>();
+        for (Intent intent : intents) {
+            if (dockApps.size() >= 4) {
+                break;
+            }
+            List<ResolveInfo> resolved;
+            try {
+                resolved = pm.queryIntentActivities(intent, 0);
+            } catch (Exception e) {
+                resolved = null;
+            }
+            if (resolved == null || resolved.isEmpty() || resolved.get(0).activityInfo == null) {
+                continue;
+            }
+            String pkg = resolved.get(0).activityInfo.packageName;
+            if (getPackageName().equals(pkg) || seen.contains(pkg)) {
+                continue;
+            }
+            AppEntry entry = findByPackage(pkg);
+            if (entry != null) {
+                seen.add(pkg);
+                dockApps.add(entry);
+            }
+        }
+        for (AppEntry entry : allApps) {
+            if (dockApps.size() >= 4) {
+                break;
+            }
+            if (entry.synthetic) {
+                continue;
+            }
+            boolean dup = false;
+            for (AppEntry existing : dockApps) {
+                if (existing.key.equals(entry.key)) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                dockApps.add(entry);
+            }
+        }
+
+        for (final AppEntry entry : dockApps) {
+            FrameLayout slot = new FrameLayout(this);
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(entry.icon);
+            slot.addView(icon, new FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER));
+            slot.setOnClickListener(v -> {
+                if (!jiggleMode) {
+                    launch(entry);
+                }
+            });
+            slot.setOnLongClickListener(v -> {
+                if (!jiggleMode) {
+                    showContextMenu(entry, false);
+                }
+                return true;
+            });
+            dockRow.addView(slot, new LinearLayout.LayoutParams(0, dp(60), 1f));
+        }
+    }
+
+    private AppEntry findByPackage(String pkg) {
+        for (AppEntry entry : allApps) {
+            if (entry.component != null && entry.component.getPackageName().equals(pkg)) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    private void launch(final AppEntry entry) {
+        if (entry.synthetic) {
+            if (spotlightOpen) {
+                closeSpotlight(false);
+            }
+            if (folderOpen) {
+                closeFolderImmediate();
+            }
+            openSettings();
             return;
         }
-        currentPage = Math.max(0, Math.min(page, pages.size() - 1));
-        int pageSize = prefs.getColumns() * ROWS_PER_PAGE;
-        List<AppEntry> items = pages.get(currentPage);
-        boolean roomForAddTile = currentPage == pages.size() - 1 && items.size() < pageSize;
-        homeAdapter.setItems(items, roomForAddTile);
-        updateDots();
-    }
-
-    private void goToPage(int page) {
-        if (page < 0 || page >= pages.size() || page == currentPage) {
-            return;
-        }
-        showPage(page);
-    }
-
-    private void updateDots() {
-        dotsRow.removeAllViews();
-        if (pages.size() <= 1) {
-            return;
-        }
-        for (int i = 0; i < pages.size(); i++) {
-            View dot = new View(this);
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(i == currentPage ? Color.WHITE : 0x66FFFFFF);
-            dot.setBackground(g);
-            int size = dp(i == currentPage ? 8 : 6);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-            lp.leftMargin = dp(4);
-            lp.rightMargin = dp(4);
-            lp.gravity = Gravity.CENTER_VERTICAL;
-            dotsRow.addView(dot, lp);
-        }
-    }
-
-    private void launch(AppEntry entry) {
+        prefs.recordUsage(entry.key);
         Intent intent = new Intent(Intent.ACTION_MAIN);
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
         intent.setComponent(entry.component);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        hideKeyboard();
-        if (drawerOpen) {
-            closeDrawer();
+        hideKeyboard(spotlightInput);
+        if (spotlightOpen) {
+            closeSpotlight(false);
+        }
+        if (folderOpen) {
+            closeFolderImmediate();
+        }
+        if (jiggleMode) {
+            exitJiggle();
         }
         try {
             startActivity(intent);
@@ -1169,75 +820,620 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void addToHome(AppEntry entry) {
-        if (homeKeys.contains(entry.key())) {
-            Toast.makeText(this, "Already on home", Toast.LENGTH_SHORT).show();
+    // ------------------------------------------------------------- colors
+
+    int labelColor() {
+        return prefs.isDark() ? 0xFFFFFFFF : 0xFF000000;
+    }
+
+    int secondaryLabelColor() {
+        return prefs.isDark() ? 0xFF98989F : 0xFF8A8A8E;
+    }
+
+    int cardColor() {
+        return prefs.isDark() ? 0xFF1C1C1E : 0xFFFFFFFF;
+    }
+
+    int settingsBg() {
+        return prefs.isDark() ? 0xFF000000 : 0xFFF2F2F7;
+    }
+
+    int separatorColor() {
+        return prefs.isDark() ? 0xFF38383A : 0xFFC6C6C8;
+    }
+
+    int accentColor() {
+        return prefs.isDark() ? 0xFF0A84FF : 0xFF007AFF;
+    }
+
+    private int homeLabelColor() {
+        return wallpaperDarkIcons ? 0xFF000000 : 0xFFFFFFFF;
+    }
+
+    private int currentStatusIconColor() {
+        if (settingsOpen) {
+            return prefs.isDark() ? 0xFFFFFFFF : 0xFF000000;
+        }
+        return homeLabelColor();
+    }
+
+    // ------------------------------------------------------------- appearance
+
+    void applyAppearance() {
+        for (int i = 0; i < glassViews.size(); i++) {
+            glassViews.get(i).setBackground(glass(dp(glassRadii.get(i))));
+        }
+        int homeLc = homeLabelColor();
+        if (searchIcon != null) {
+            searchIcon.setColorFilter(homeLc);
+        }
+        if (searchText != null) {
+            searchText.setTextColor(homeLc);
+        }
+        if (doneButton != null) {
+            doneButton.setTextColor(homeLc);
+        }
+        if (spotlightInput != null) {
+            spotlightInput.setTextColor(labelColor());
+            spotlightInput.setHintTextColor(secondaryLabelColor());
+        }
+        if (spotlightTitle != null) {
+            spotlightTitle.setTextColor(secondaryLabelColor());
+        }
+        if (spotlightSearchIcon != null) {
+            spotlightSearchIcon.setColorFilter(secondaryLabelColor());
+        }
+        if (spotlightMicIcon != null) {
+            spotlightMicIcon.setColorFilter(secondaryLabelColor());
+        }
+        if (folderTitle != null) {
+            folderTitle.setTextColor(labelColor());
+        }
+        if (folderDone != null) {
+            folderDone.setTextColor(labelColor());
+        }
+        if (statusBar != null) {
+            statusBar.setIconColor(currentStatusIconColor());
+        }
+        updateBottomVisibility();
+        if (pageAdapter != null) {
+            pageAdapter.notifyDataSetChanged();
+        }
+        if (spotlightAdapter != null) {
+            spotlightAdapter.notifyDataSetChanged();
+        }
+        if (folderAdapter != null) {
+            folderAdapter.notifyDataSetChanged();
+        }
+        updateDots();
+        if (onLibrary && libraryPage != null && libraryPage.getVisibility() == View.VISIBLE) {
+            rebuildLibrary();
+        }
+    }
+
+    void onSettingsChanged() {
+        applyAppearance();
+        rebuildSettings();
+    }
+
+    private void applyWallpaper() {
+        int w = getResources().getDisplayMetrics().widthPixels;
+        int h = getResources().getDisplayMetrics().heightPixels;
+        Bitmap bitmap = null;
+        boolean darkIcons;
+        String custom = prefs.getCustomWallpaper();
+        if (custom != null) {
+            bitmap = decodeWallpaper(Uri.parse(custom), w, h);
+            if (bitmap == null) {
+                prefs.setCustomWallpaper(null);
+            }
+        }
+        if (bitmap != null) {
+            darkIcons = Drawables.averageLuminance(bitmap) > 0.62f;
+        } else {
+            int index = Math.max(0, Math.min(prefs.getWallpaperIndex(), Drawables.wallpaperCount() - 1));
+            bitmap = Drawables.makeWallpaper(index, w, h);
+            darkIcons = Drawables.isLightWallpaper(index);
+        }
+        wallpaperDarkIcons = darkIcons;
+        wallpaperView.setImageBitmap(bitmap);
+        if (statusBar != null) {
+            statusBar.setIconColor(currentStatusIconColor());
+        }
+        applyAppearance();
+    }
+
+    void onWallpaperSelected() {
+        applyWallpaper();
+        if (settingsOpen) {
+            rebuildSettings();
+        }
+    }
+
+    private Bitmap decodeWallpaper(Uri uri, int targetW, int targetH) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            InputStream in = getContentResolver().openInputStream(uri);
+            if (in == null) {
+                return null;
+            }
+            try {
+                BitmapFactory.decodeStream(in, null, bounds);
+            } finally {
+                in.close();
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return null;
+            }
+            int sample = 1;
+            while (bounds.outWidth / (sample * 2) >= targetW && bounds.outHeight / (sample * 2) >= targetH) {
+                sample *= 2;
+            }
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            InputStream in2 = getContentResolver().openInputStream(uri);
+            if (in2 == null) {
+                return null;
+            }
+            try {
+                return BitmapFactory.decodeStream(in2, null, opts);
+            } finally {
+                in2.close();
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    void pickWallpaper() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQ_PICK_WALLPAPER);
+        } catch (Exception e) {
+            Toast.makeText(this, "No file picker available", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ------------------------------------------------------------- status bar
+
+    private void updateStatusBar() {
+        Date now = new Date();
+        boolean h24 = DateFormat.is24HourFormat(this);
+        statusBar.setTime((h24 ? timeFormat24 : timeFormat12).format(now));
+        Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (battery != null) {
+            int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            if (level >= 0 && scale > 0) {
+                boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                        || status == BatteryManager.BATTERY_STATUS_FULL;
+                statusBar.setBattery(level * 100 / scale, charging);
+            }
+        }
+    }
+
+    private void hideKeyboard(View view) {
+        if (view == null) {
             return;
         }
-        homeKeys.add(entry.key());
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+        }
+    }
+
+    float density() {
+        return getResources().getDisplayMetrics().density;
+    }
+
+    int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private int statusBarHeight() {
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        int h = id > 0 ? getResources().getDimensionPixelSize(id) : dp(24);
+        return Math.max(h, dp(34));
+    }
+
+    // ------------------------------------------------------------- spotlight
+
+    private FrameLayout buildSpotlightLayer() {
+        FrameLayout layer = new FrameLayout(this);
+        layer.setBackgroundColor(0x33000000);
+        layer.setVisibility(View.GONE);
+        layer.setClickable(true);
+        layer.setOnClickListener(v -> closeSpotlight(true));
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(dp(14), statusBarHeight() + dp(8), dp(14), 0);
+        column.setClickable(true);
+        layer.addView(column, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        spotlightField = new LinearLayout(this);
+        spotlightField.setOrientation(LinearLayout.HORIZONTAL);
+        spotlightField.setGravity(Gravity.CENTER_VERTICAL);
+        spotlightField.setPadding(dp(12), 0, dp(12), 0);
+        registerGlass(spotlightField, 16);
+
+        spotlightSearchIcon = new ImageView(this);
+        spotlightSearchIcon.setImageResource(R.drawable.ic_search);
+        spotlightField.addView(spotlightSearchIcon, new LinearLayout.LayoutParams(dp(18), dp(18)));
+
+        spotlightInput = new EditText(this);
+        spotlightInput.setHint("Search");
+        spotlightInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        spotlightInput.setSingleLine(true);
+        spotlightInput.setBackground(null);
+        spotlightInput.setPadding(dp(8), dp(11), dp(8), dp(11));
+        spotlightInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        spotlightInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                refreshSpotlight();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        spotlightField.addView(spotlightInput, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        spotlightMicIcon = new ImageView(this);
+        spotlightMicIcon.setImageResource(R.drawable.ic_mic);
+        spotlightField.addView(spotlightMicIcon, new LinearLayout.LayoutParams(dp(18), dp(18)));
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        topRow.addView(spotlightField, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        TextView cancel = new TextView(this);
+        cancel.setText("Cancel");
+        cancel.setTextColor(labelColor());
+        cancel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        cancel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        cancel.setPadding(dp(14), dp(10), dp(4), dp(10));
+        cancel.setOnClickListener(v -> closeSpotlight(true));
+        topRow.addView(cancel);
+        column.addView(topRow, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        spotlightTitle = new TextView(this);
+        spotlightTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        spotlightTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        spotlightTitle.setPadding(dp(8), dp(16), dp(8), dp(8));
+        column.addView(spotlightTitle, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        spotlightGrid = new GridView(this);
+        spotlightGrid.setNumColumns(COLS);
+        spotlightGrid.setVerticalSpacing(dp(12));
+        spotlightGrid.setHorizontalSpacing(0);
+        spotlightGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        spotlightGrid.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        spotlightGrid.setClipToPadding(false);
+        spotlightGrid.setVerticalScrollBarEnabled(false);
+        spotlightGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        spotlightGrid.setPadding(0, 0, 0, dp(300));
+        spotlightAdapter = new PageAdapter(false);
+        spotlightGrid.setAdapter(spotlightAdapter);
+        spotlightGrid.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < spotlightAdapter.items.size()) {
+                launch(spotlightAdapter.items.get(position));
+            }
+        });
+        spotlightGrid.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (position < spotlightAdapter.items.size()) {
+                showContextMenu(spotlightAdapter.items.get(position), false);
+            }
+            return true;
+        });
+        column.addView(spotlightGrid, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        return layer;
+    }
+
+    private void openSpotlight() {
+        if (spotlightOpen) {
+            return;
+        }
+        exitJiggle();
+        spotlightOpen = true;
+        spotlightLayer.animate().cancel();
+        spotlightLayer.setVisibility(View.VISIBLE);
+        spotlightLayer.setAlpha(0f);
+        spotlightLayer.animate().alpha(1f).setDuration(160).start();
+        spotlightInput.setText("");
+        refreshSpotlight();
+        updateBlur();
+        spotlightInput.requestFocus();
+        spotlightInput.postDelayed(() -> {
+            if (spotlightOpen) {
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.showSoftInput(spotlightInput, InputMethodManager.SHOW_IMPLICIT);
+                }
+            }
+        }, 180);
+    }
+
+    private void closeSpotlight(boolean animate) {
+        if (!spotlightOpen) {
+            return;
+        }
+        spotlightOpen = false;
+        hideKeyboard(spotlightInput);
+        spotlightInput.clearFocus();
+        spotlightLayer.animate().cancel();
+        if (animate) {
+            spotlightLayer.animate().alpha(0f).setDuration(130)
+                    .withEndAction(() -> spotlightLayer.setVisibility(View.GONE)).start();
+        } else {
+            spotlightLayer.setVisibility(View.GONE);
+        }
+        updateBlur();
+    }
+
+    private void refreshSpotlight() {
+        if (spotlightAdapter == null || spotlightInput == null) {
+            return;
+        }
+        String q = spotlightInput.getText().toString().trim().toLowerCase(Locale.US);
+        List<AppEntry> out = new ArrayList<>();
+        if (q.isEmpty()) {
+            spotlightTitle.setText("Siri Suggestions");
+            List<AppEntry> sorted = new ArrayList<>(allApps);
+            Collections.sort(sorted, (a, b) -> Integer.compare(prefs.getUsage(b.key), prefs.getUsage(a.key)));
+            for (int i = 0; i < Math.min(8, sorted.size()); i++) {
+                out.add(sorted.get(i));
+            }
+        } else {
+            spotlightTitle.setText("Applications");
+            for (AppEntry entry : allApps) {
+                if (entry.label.toLowerCase(Locale.US).contains(q)) {
+                    out.add(entry);
+                }
+            }
+        }
+        spotlightAdapter.setItems(out);
+        spotlightGrid.setSelection(0);
+    }
+
+    // ------------------------------------------------------------- folder
+
+    private FrameLayout buildFolderLayer() {
+        FrameLayout layer = new FrameLayout(this);
+        layer.setBackgroundColor(0x4D000000);
+        layer.setVisibility(View.GONE);
+        layer.setClickable(true);
+        layer.setOnClickListener(v -> closeFolder());
+
+        folderPanel = new LinearLayout(this);
+        folderPanel.setOrientation(LinearLayout.VERTICAL);
+        folderPanel.setClickable(true);
+        folderPanel.setPadding(dp(14), dp(16), dp(14), dp(14));
+        registerGlass(folderPanel, 34);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(MATCH, MATCH);
+        plp.topMargin = statusBarHeight() + dp(34);
+        plp.bottomMargin = dp(46);
+        plp.leftMargin = dp(16);
+        plp.rightMargin = dp(16);
+        layer.addView(folderPanel, plp);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8), 0, 0, dp(10));
+
+        folderTitle = new TextView(this);
+        folderTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        folderTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        folderTitle.setSingleLine(true);
+        folderTitle.setEllipsize(TextUtils.TruncateAt.END);
+        header.addView(folderTitle, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        folderDone = new TextView(this);
+        folderDone.setText("Done");
+        folderDone.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        folderDone.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        folderDone.setPadding(dp(16), dp(7), dp(16), dp(7));
+        folderDone.setClickable(true);
+        folderDone.setOnClickListener(v -> closeFolder());
+        registerGlass(folderDone, 18);
+        header.addView(folderDone);
+        folderPanel.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        folderGrid = new GridView(this);
+        folderGrid.setNumColumns(COLS);
+        folderGrid.setVerticalSpacing(dp(12));
+        folderGrid.setHorizontalSpacing(0);
+        folderGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        folderGrid.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        folderGrid.setClipToPadding(false);
+        folderGrid.setVerticalScrollBarEnabled(false);
+        folderGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        folderGrid.setPadding(0, dp(4), 0, dp(8));
+        folderAdapter = new PageAdapter(false);
+        folderGrid.setAdapter(folderAdapter);
+        folderGrid.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < folderAdapter.items.size()) {
+                launch(folderAdapter.items.get(position));
+            }
+        });
+        folderGrid.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (position < folderAdapter.items.size()) {
+                showContextMenu(folderAdapter.items.get(position), false);
+            }
+            return true;
+        });
+        folderPanel.addView(folderGrid, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        return layer;
+    }
+
+    private void openFolder(Category cat) {
+        folderOpen = true;
+        folderTitle.setText(cat.name);
+        folderTitle.setTextColor(labelColor());
+        folderDone.setTextColor(labelColor());
+        folderAdapter.setItems(cat.apps);
+        folderGrid.setSelection(0);
+        folderLayer.animate().cancel();
+        folderLayer.setVisibility(View.VISIBLE);
+        folderLayer.setAlpha(0f);
+        folderLayer.animate().alpha(1f).setDuration(160).start();
+        updateBlur();
+    }
+
+    private void closeFolder() {
+        if (!folderOpen) {
+            return;
+        }
+        folderOpen = false;
+        folderLayer.animate().cancel();
+        folderLayer.animate().alpha(0f).setDuration(130)
+                .withEndAction(() -> folderLayer.setVisibility(View.GONE)).start();
+        updateBlur();
+    }
+
+    private void closeFolderImmediate() {
+        if (!folderOpen) {
+            return;
+        }
+        folderOpen = false;
+        folderLayer.animate().cancel();
+        folderLayer.setVisibility(View.GONE);
+        updateBlur();
+    }
+
+    // ------------------------------------------------------------- context menu
+
+    private void showContextMenu(final AppEntry entry, final boolean onHomePage) {
+        contextLayer.removeAllViews();
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(glass(dp(28)));
+        card.setPadding(dp(14), dp(14), dp(14), dp(10));
+        card.setClickable(true);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(4), dp(2), dp(4), dp(12));
+
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(entry.icon);
+        top.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(56)));
+
+        TextView name = new TextView(this);
+        name.setText(entry.label);
+        name.setTextColor(labelColor());
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        nlp.leftMargin = dp(12);
+        top.addView(name, nlp);
+        card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (entry.synthetic) {
+            labels.add("Open Settings");
+            actions.add(this::openSettings);
+        } else {
+            if (homeKeys.contains(entry.key)) {
+                labels.add("Remove from Home");
+                actions.add(() -> removeFromHome(entry));
+            } else {
+                labels.add("Add to Home Screen");
+                actions.add(() -> addToHome(entry));
+            }
+            labels.add("App Info");
+            actions.add(() -> openAppInfo(entry));
+            labels.add("Uninstall");
+            actions.add(() -> uninstall(entry));
+            if (onHomePage) {
+                labels.add("Edit Home Screen");
+                actions.add(this::enterJiggle);
+            }
+        }
+
+        for (int i = 0; i < labels.size(); i++) {
+            if (i > 0) {
+                View divider = new View(this);
+                divider.setBackgroundColor(separatorColor());
+                card.addView(divider, new LinearLayout.LayoutParams(MATCH, Math.max(1, dp(0.5f))));
+            }
+            final String label = labels.get(i);
+            final Runnable action = actions.get(i);
+            TextView row = new TextView(this);
+            row.setText(label);
+            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+            row.setTextColor("Uninstall".equals(label) ? 0xFFFF3B30 : labelColor());
+            row.setPadding(dp(6), dp(13), dp(6), dp(13));
+            row.setOnClickListener(v -> {
+                closeContextMenu();
+                action.run();
+            });
+            card.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(300), WRAP, Gravity.CENTER);
+        contextLayer.addView(card, clp);
+        contextOpen = true;
+        contextLayer.animate().cancel();
+        contextLayer.setVisibility(View.VISIBLE);
+        contextLayer.setAlpha(0f);
+        contextLayer.animate().alpha(1f).setDuration(140).start();
+        updateBlur();
+    }
+
+    private void closeContextMenu() {
+        if (!contextOpen) {
+            return;
+        }
+        contextOpen = false;
+        contextLayer.animate().cancel();
+        contextLayer.setVisibility(View.GONE);
+        contextLayer.removeAllViews();
+        updateBlur();
+    }
+
+    private void addToHome(AppEntry entry) {
+        if (homeKeys.contains(entry.key)) {
+            return;
+        }
+        homeKeys.add(entry.key);
         prefs.setHomeComponents(homeKeys);
         rebuildHomePages();
-        Toast.makeText(this, entry.label + " added to home", Toast.LENGTH_SHORT).show();
-    }
-
-    private void showHomeAppMenu(final AppEntry entry) {
-        new AlertDialog.Builder(this)
-                .setTitle(entry.label)
-                .setItems(new String[]{"Remove from home", "App info", "Uninstall"}, (dialog, which) -> {
-                    if (which == 0) {
-                        homeKeys.remove(entry.key());
-                        prefs.setHomeComponents(homeKeys);
-                        rebuildHomePages();
-                        Toast.makeText(this, "Removed from home", Toast.LENGTH_SHORT).show();
-                    } else if (which == 1) {
-                        openAppInfo(entry);
-                    } else {
-                        uninstall(entry);
-                    }
-                })
-                .show();
-    }
-
-    private void showDrawerAppMenu(final AppEntry entry) {
-        final boolean onHome = homeKeys.contains(entry.key());
-        List<String> items = new ArrayList<>();
-        if (!onHome) {
-            items.add("Add to home");
+        if (onLibrary) {
+            rebuildLibrary();
         }
-        items.add("App info");
-        items.add("Uninstall");
-        final int infoIndex = onHome ? 0 : 1;
-
-        new AlertDialog.Builder(this)
-                .setTitle(entry.label)
-                .setItems(items.toArray(new String[0]), (dialog, which) -> {
-                    if (!onHome && which == 0) {
-                        addToHome(entry);
-                    } else if (which == infoIndex) {
-                        openAppInfo(entry);
-                    } else {
-                        uninstall(entry);
-                    }
-                })
-                .show();
+        Toast.makeText(this, entry.label + " added to Home", Toast.LENGTH_SHORT).show();
     }
 
-    private void showAppMenu(final AppEntry entry) {
-        new AlertDialog.Builder(this)
-                .setTitle(entry.label)
-                .setItems(new String[]{"App info", "Uninstall"}, (dialog, which) -> {
-                    if (which == 0) {
-                        openAppInfo(entry);
-                    } else {
-                        uninstall(entry);
-                    }
-                })
-                .show();
+    private void removeFromHome(AppEntry entry) {
+        homeKeys.remove(entry.key);
+        prefs.setHomeComponents(homeKeys);
+        rebuildHomePages();
+        if (onLibrary) {
+            rebuildLibrary();
+        }
     }
 
     private void openAppInfo(AppEntry entry) {
         Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package", entry.component.getPackageName(), null));
+                Uri.fromParts("package", entry.pkg(), null));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(intent);
@@ -1247,8 +1443,7 @@ public class MainActivity extends Activity {
     }
 
     private void uninstall(AppEntry entry) {
-        Intent intent = new Intent(Intent.ACTION_DELETE,
-                Uri.fromParts("package", entry.component.getPackageName(), null));
+        Intent intent = new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", entry.pkg(), null));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(intent);
@@ -1257,75 +1452,348 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ----------------------------------------------------------------- misc
+    // ------------------------------------------------------------- jiggle
 
-    private void updateClock() {
-        if (clockView == null) {
+    private void enterJiggle() {
+        if (jiggleMode || onLibrary || pages.isEmpty()) {
             return;
         }
-        Date now = new Date();
-        boolean h24 = DateFormat.is24HourFormat(this);
-        clockView.setText((h24 ? timeFormat24 : timeFormat12).format(now));
-        dateView.setText(dateFormat.format(now));
+        jiggleMode = true;
+        pageAdapter.jiggle = true;
+        pageAdapter.notifyDataSetChanged();
+        doneButton.setTextColor(homeLabelColor());
+        doneButton.setBackground(glass(dp(20)));
+        doneButton.setVisibility(View.VISIBLE);
     }
 
-    private void hideKeyboard() {
-        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-        if (imm != null && search != null) {
-            imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
+    private void exitJiggle() {
+        if (!jiggleMode) {
+            return;
+        }
+        jiggleMode = false;
+        pageAdapter.jiggle = false;
+        stopWiggles();
+        pageAdapter.notifyDataSetChanged();
+        doneButton.setVisibility(View.GONE);
+    }
+
+    private void stopWiggles() {
+        if (pageGrid == null) {
+            return;
+        }
+        for (int i = 0; i < pageGrid.getChildCount(); i++) {
+            View child = pageGrid.getChildAt(i);
+            Object tag = child.getTag();
+            if (tag instanceof CellTag) {
+                CellTag ct = (CellTag) tag;
+                if (ct.animator != null) {
+                    ct.animator.cancel();
+                    ct.animator = null;
+                }
+            }
+            child.setRotation(0f);
         }
     }
 
-    private Drawable ripple() {
-        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null);
+    // ------------------------------------------------------------- settings
+
+    private ScrollView buildSettingsLayer() {
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        sv.setClipToPadding(false);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setVisibility(View.GONE);
+        settingsContent = new LinearLayout(this);
+        settingsContent.setOrientation(LinearLayout.VERTICAL);
+        settingsContent.setPadding(dp(16), dp(4), dp(16), dp(40));
+        sv.addView(settingsContent, new FrameLayout.LayoutParams(MATCH, WRAP));
+        return sv;
     }
 
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+    private void openSettings() {
+        exitJiggle();
+        rebuildSettings();
+        settingsOpen = true;
+        settingsLayer.animate().cancel();
+        settingsLayer.setVisibility(View.VISIBLE);
+        settingsLayer.setAlpha(0f);
+        settingsLayer.animate().alpha(1f).setDuration(170).start();
+        statusBar.setIconColor(currentStatusIconColor());
     }
 
-    private int statusBarHeight() {
-        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
-        return id > 0 ? getResources().getDimensionPixelSize(id) : dp(24);
+    void closeSettings() {
+        if (!settingsOpen) {
+            return;
+        }
+        settingsOpen = false;
+        settingsLayer.animate().cancel();
+        settingsLayer.setVisibility(View.GONE);
+        statusBar.setIconColor(currentStatusIconColor());
+        boolean wasLibrary = onLibrary;
+        loadApps();
+        rebuildHomePages();
+        if (wasLibrary) {
+            showLibrary();
+        }
     }
 
-    private interface BoolFn {
-        void run(boolean value);
+    private void rebuildSettings() {
+        settingsLayer.setBackgroundColor(settingsBg());
+        settingsPanel.build(settingsContent);
     }
 
-    private static class CellHolder {
+    void resetHomeLayout() {
+        prefs.resetHome();
+        loadHomeKeys();
+        rebuildHomePages();
+        if (onLibrary) {
+            rebuildLibrary();
+        }
+        rebuildSettings();
+        Toast.makeText(this, "Home layout reset", Toast.LENGTH_SHORT).show();
+    }
+
+    int homeAppCount() {
+        return homeKeys.size();
+    }
+
+    boolean isDefaultHome() {
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo info = getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+        return info != null && info.activityInfo != null
+                && getPackageName().equals(info.activityInfo.packageName);
+    }
+
+    void openHomeSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_SETTINGS));
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- app library
+
+    private void rebuildLibrary() {
+        libraryContent.removeAllViews();
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(4), 0, 0, dp(4));
+
+        TextView title = new TextView(this);
+        title.setText("App Library");
+        title.setTextColor(homeLabelColor());
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        header.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(glass(dp(17)));
+        pill.setPadding(dp(11), dp(7), dp(13), dp(7));
+        pill.setClickable(true);
+        ImageView searchIconSmall = new ImageView(this);
+        searchIconSmall.setImageResource(R.drawable.ic_search);
+        searchIconSmall.setColorFilter(homeLabelColor());
+        pill.addView(searchIconSmall, new LinearLayout.LayoutParams(dp(14), dp(14)));
+        TextView searchLabel = new TextView(this);
+        searchLabel.setText("Search");
+        searchLabel.setTextColor(homeLabelColor());
+        searchLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        slp.leftMargin = dp(5);
+        pill.addView(searchLabel, slp);
+        pill.setOnClickListener(v -> openSpotlight());
+        header.addView(pill, new LinearLayout.LayoutParams(WRAP, WRAP));
+        libraryContent.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        List<Category> categories = buildCategories();
+        for (int i = 0; i < categories.size(); i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, WRAP, 1f);
+            llp.rightMargin = dp(7);
+            row.addView(buildCategoryCard(categories.get(i)), llp);
+            if (i + 1 < categories.size()) {
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, WRAP, 1f);
+                rlp.leftMargin = dp(7);
+                row.addView(buildCategoryCard(categories.get(i + 1)), rlp);
+            } else {
+                row.addView(new View(this), new LinearLayout.LayoutParams(0, WRAP, 1f));
+            }
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(MATCH, WRAP);
+            rowLp.topMargin = dp(14);
+            libraryContent.addView(row, rowLp);
+        }
+    }
+
+    private List<Category> buildCategories() {
+        List<AppEntry> sorted = new ArrayList<>(allApps);
+        Collections.sort(sorted, (a, b) -> Integer.compare(prefs.getUsage(b.key), prefs.getUsage(a.key)));
+        List<AppEntry> suggestions = new ArrayList<>();
+        for (AppEntry entry : sorted) {
+            if (suggestions.size() >= 4) {
+                break;
+            }
+            if (prefs.getUsage(entry.key) > 0) {
+                suggestions.add(entry);
+            }
+        }
+        if (suggestions.isEmpty()) {
+            for (int i = 0; i < Math.min(4, allApps.size()); i++) {
+                suggestions.add(allApps.get(i));
+            }
+        }
+
+        Map<String, List<AppEntry>> groups = new LinkedHashMap<>();
+        for (String name : CATEGORY_ORDER) {
+            groups.put(name, new ArrayList<>());
+        }
+        groups.get("Suggestions").addAll(suggestions);
+        for (AppEntry entry : allApps) {
+            String lower = entry.label.toLowerCase(Locale.US);
+            String pkg = entry.pkg().toLowerCase(Locale.US);
+            String target = "Other";
+            for (String[] rule : CATEGORY_RULES) {
+                if (matchesKeyword(lower, pkg, rule[1])) {
+                    target = rule[0];
+                    break;
+                }
+            }
+            groups.get(target).add(entry);
+        }
+
+        List<Category> out = new ArrayList<>();
+        for (String name : CATEGORY_ORDER) {
+            List<AppEntry> apps = groups.get(name);
+            if (apps != null && !apps.isEmpty()) {
+                Category category = new Category(name);
+                category.apps.addAll(apps);
+                out.add(category);
+            }
+        }
+        return out;
+    }
+
+    private boolean matchesKeyword(String label, String pkg, String keywords) {
+        for (String kw : keywords.split("\\|")) {
+            if (!kw.isEmpty() && (label.contains(kw) || pkg.contains(kw))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private View buildCategoryCard(final Category category) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(glass(dp(26)));
+        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setClickable(true);
+        card.setOnClickListener(v -> openFolder(category));
+
+        int total = category.apps.size();
+        boolean plusSlot = total > 9;
+        int show = plusSlot ? 8 : total;
+        int idx = 0;
+        for (int r = 0; r < 3; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER);
+            for (int c = 0; c < 3; c++) {
+                FrameLayout slot = new FrameLayout(this);
+                if (idx < show) {
+                    final AppEntry entry = category.apps.get(idx);
+                    ImageView iv = new ImageView(this);
+                    iv.setImageDrawable(entry.icon);
+                    iv.setClickable(true);
+                    iv.setOnClickListener(v -> launch(entry));
+                    slot.addView(iv, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
+                } else if (plusSlot && idx == 8) {
+                    TextView more = new TextView(this);
+                    more.setText("+" + (total - 8));
+                    more.setTextColor(labelColor());
+                    more.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                    more.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                    more.setGravity(Gravity.CENTER);
+                    slot.addView(more, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
+                }
+                row.addView(slot, new LinearLayout.LayoutParams(0, dp(38), 1f));
+                idx++;
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(MATCH, WRAP);
+            if (r > 0) {
+                rlp.topMargin = dp(7);
+            }
+            card.addView(row, rlp);
+        }
+        wrap.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView label = new TextView(this);
+        label.setText(category.name);
+        label.setTextColor(homeLabelColor());
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        label.setPadding(dp(6), dp(6), dp(6), 0);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        wrap.addView(label, new LinearLayout.LayoutParams(MATCH, WRAP));
+        return wrap;
+    }
+
+    // ------------------------------------------------------------- adapter
+
+    private static class CellTag {
         LinearLayout cell;
         ImageView icon;
         TextView label;
+        TextView minus;
+        FrameLayout iconWrap;
+        ObjectAnimator animator;
     }
 
-    private static class AddHolder {
+    private static class Category {
+        final String name;
+        final List<AppEntry> apps = new ArrayList<>();
+
+        Category(String name) {
+            this.name = name;
+        }
     }
 
-    private class GridAdapter extends BaseAdapter {
+    private class PageAdapter extends BaseAdapter {
         final List<AppEntry> items = new ArrayList<>();
         final boolean homeStyle;
-        boolean addTile = false;
+        boolean jiggle = false;
 
-        GridAdapter(boolean homeStyle) {
+        PageAdapter(boolean homeStyle) {
             this.homeStyle = homeStyle;
         }
 
-        void setItems(List<AppEntry> list, boolean addTileAtEnd) {
+        void setItems(List<AppEntry> list) {
             items.clear();
             items.addAll(list);
-            addTile = addTileAtEnd;
             notifyDataSetChanged();
         }
 
         @Override
         public int getCount() {
-            return items.size() + (addTile ? 1 : 0);
+            return items.size();
         }
 
         @Override
         public Object getItem(int position) {
-            return position < items.size() ? items.get(position) : null;
+            return items.get(position);
         }
 
         @Override
@@ -1335,92 +1803,112 @@ public class MainActivity extends Activity {
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
-            if (addTile && position >= items.size()) {
-                return buildAddTile(convertView);
-            }
-
             LinearLayout cell;
             ImageView icon;
             TextView label;
+            TextView minus;
+            FrameLayout iconWrap;
+            CellTag tag;
 
-            if (convertView != null && convertView.getTag() instanceof CellHolder) {
-                CellHolder holder = (CellHolder) convertView.getTag();
-                cell = holder.cell;
-                icon = holder.icon;
-                label = holder.label;
+            if (convertView != null && convertView.getTag() instanceof CellTag) {
+                tag = (CellTag) convertView.getTag();
+                cell = tag.cell;
+                icon = tag.icon;
+                label = tag.label;
+                minus = tag.minus;
+                iconWrap = tag.iconWrap;
             } else {
                 cell = new LinearLayout(MainActivity.this);
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setGravity(Gravity.CENTER_HORIZONTAL);
                 cell.setPadding(0, dp(4), 0, dp(4));
-                cell.setBackground(ripple());
 
+                iconWrap = new FrameLayout(MainActivity.this);
                 icon = new ImageView(MainActivity.this);
-                int iconSize = dp(homeStyle ? 50 : 48);
-                cell.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
+                iconWrap.addView(icon, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+                minus = new TextView(MainActivity.this);
+                GradientDrawable badge = new GradientDrawable();
+                badge.setShape(GradientDrawable.OVAL);
+                badge.setColor(0xFFE5E5EA);
+                minus.setBackground(badge);
+                minus.setText("\u2212");
+                minus.setTextColor(0xFF1C1C1E);
+                minus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                minus.setTypeface(Typeface.DEFAULT_BOLD);
+                minus.setGravity(Gravity.CENTER);
+                minus.setIncludeFontPadding(false);
+                FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(dp(20), dp(20));
+                mlp.gravity = Gravity.TOP | Gravity.START;
+                mlp.leftMargin = -dp(6);
+                mlp.topMargin = -dp(6);
+                iconWrap.addView(minus, mlp);
+
+                cell.addView(iconWrap, new LinearLayout.LayoutParams(WRAP, WRAP));
 
                 label = new TextView(MainActivity.this);
-                label.setTextColor(Color.WHITE);
-                label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
                 label.setGravity(Gravity.CENTER_HORIZONTAL);
                 label.setSingleLine(true);
                 label.setEllipsize(TextUtils.TruncateAt.END);
-                label.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
-                LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(MATCH, WRAP);
-                labelLp.topMargin = dp(5);
-                labelLp.leftMargin = dp(2);
-                labelLp.rightMargin = dp(2);
-                cell.addView(label, labelLp);
+                LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(MATCH, WRAP);
+                llp.topMargin = dp(5);
+                llp.leftMargin = dp(2);
+                llp.rightMargin = dp(2);
+                cell.addView(label, llp);
 
-                CellHolder holder = new CellHolder();
-                holder.cell = cell;
-                holder.icon = icon;
-                holder.label = label;
-                cell.setTag(holder);
+                tag = new CellTag();
+                tag.cell = cell;
+                tag.icon = icon;
+                tag.label = label;
+                tag.minus = minus;
+                tag.iconWrap = iconWrap;
+                cell.setTag(tag);
             }
 
-            AppEntry entry = items.get(position);
+            final AppEntry entry = items.get(position);
+            int iconSize = dp(homeStyle && prefs.isLargeIcons() ? 66 : 58);
+            ViewGroup.LayoutParams ilp = iconWrap.getLayoutParams();
+            if (ilp.width != iconSize || ilp.height != iconSize) {
+                ilp.width = iconSize;
+                ilp.height = iconSize;
+                iconWrap.setLayoutParams(ilp);
+            }
             icon.setImageDrawable(entry.icon);
-            boolean showLabel = !homeStyle || prefs.showLabels();
+
+            boolean showLabel = homeStyle ? (!prefs.isLargeIcons() && prefs.showLabels()) : true;
             label.setVisibility(showLabel ? View.VISIBLE : View.GONE);
             label.setText(entry.label);
-            return cell;
-        }
-
-        private View buildAddTile(View convertView) {
-            if (convertView != null && convertView.getTag() instanceof AddHolder) {
-                return convertView;
+            int lc = homeStyle ? homeLabelColor() : labelColor();
+            label.setTextColor(lc);
+            if (lc == 0xFFFFFFFF) {
+                label.setShadowLayer(dp(3), 0, dp(1), 0x66000000);
+            } else {
+                label.setShadowLayer(0, 0, 0, 0);
             }
-            LinearLayout cell = new LinearLayout(MainActivity.this);
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            cell.setPadding(0, dp(4), 0, dp(4));
-            cell.setBackground(ripple());
 
-            TextView plus = new TextView(MainActivity.this);
-            int size = dp(homeStyle ? 50 : 48);
-            GradientDrawable g = new GradientDrawable();
-            g.setCornerRadius(dp(16));
-            g.setColor(0x26FFFFFF);
-            g.setStroke(dp(1), 0x55FFFFFF);
-            plus.setBackground(g);
-            plus.setText("+");
-            plus.setTextColor(Color.WHITE);
-            plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
-            plus.setGravity(Gravity.CENTER);
-            cell.addView(plus, new LinearLayout.LayoutParams(size, size));
+            boolean showMinus = homeStyle && jiggleMode;
+            minus.setVisibility(showMinus ? View.VISIBLE : View.GONE);
+            if (showMinus) {
+                minus.setOnClickListener(v -> removeFromHome(entry));
+            } else {
+                minus.setOnClickListener(null);
+            }
 
-            TextView label = new TextView(MainActivity.this);
-            label.setText("Add");
-            label.setTextColor(Color.WHITE);
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            label.setGravity(Gravity.CENTER_HORIZONTAL);
-            label.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
-            LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(MATCH, WRAP);
-            labelLp.topMargin = dp(5);
-            cell.addView(label, labelLp);
-
-            cell.setTag(new AddHolder());
+            if (tag.animator != null) {
+                tag.animator.cancel();
+                tag.animator = null;
+            }
+            cell.setRotation(0f);
+            if (homeStyle && jiggleMode) {
+                ObjectAnimator animator = ObjectAnimator.ofFloat(cell, "rotation", -1.8f, 1.8f);
+                animator.setDuration(150);
+                animator.setRepeatCount(ObjectAnimator.INFINITE);
+                animator.setRepeatMode(ObjectAnimator.REVERSE);
+                animator.setStartDelay((position % 4) * 30);
+                animator.start();
+                tag.animator = animator;
+            }
             return cell;
         }
     }

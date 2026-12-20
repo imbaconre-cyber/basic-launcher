@@ -7,8 +7,10 @@ public class AppEntry {
     public String label;
     public ComponentName component;
     public Drawable icon;
+    public boolean synthetic;
+    public String key;
 
-    public String key() {
-        return component.flattenToString();
+    public String pkg() {
+        return component != null ? component.getPackageName() : "com.imbaconre.basiclauncher";
     }
 }

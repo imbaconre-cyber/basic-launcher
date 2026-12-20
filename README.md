@@ -1,37 +1,50 @@
 # Basic Launcher
 
-A minimal Android home screen written from scratch in Java: no third-party libraries,
+An iOS-style Android home screen written from scratch in Java: no third-party libraries,
 no AndroidX, no layout XML, no template code. One `Activity`, hand-built views, one
-`BaseAdapter`, and a `SharedPreferences` settings store.
+reusable `BaseAdapter`, and a `SharedPreferences` store. Launcher only: no Control Center,
+no Notification Center, no widgets.
 
 ## What it does
 
 **Home screen**
-- Live clock widget (`HH:mm` or 12-hour, follows the system setting) and date.
-- Paged workspace: 4 or 5 columns, 4 rows per page, A-Z sorted app grid.
-- Page indicator dots; swipe left/right to change page.
-- Swipe up anywhere on the home screen (or tap the dock button) to open the app drawer.
-- Dock with Phone, Messages, Browser, Camera (resolved from the system intents) plus the
-  app-drawer button.
-- Long-press a home icon: Remove from home / App info / Uninstall.
-- Long-press the clock widget (or an empty spot): App drawer / Home settings / Change wallpaper.
-- "+ Add" tile at the end of the last page when it has room.
+- Full-screen edge-to-edge layout with a custom status bar (time left; signal, Wi-Fi and
+  battery right) that switches between light and dark ink based on the wallpaper.
+- Paged 4 x 6 app grid (24 apps per page) with page dots; swipe left/right to change page.
+- Swipe left past the last page to open the **App Library**; swipe right there to go back.
+- Swipe down anywhere on the home screen, or tap the **Search** pill, to open **Spotlight**.
+- Translucent **dock** with Phone, Browser, Messaging, Camera (resolved from system
+  intents, filled up to 4 from installed apps) in a frosted-glass rounded container.
+- Frosted-glass Search pill, dock and controls (gradient translucency plus real
+  `RenderEffect` backdrop blur on Android 12+).
+- Long-press an app: Remove from Home / Add to Home Screen / App Info / Uninstall /
+  Edit Home Screen.
+- Long-press the Search pill, page dots or dock to enter jiggle mode: icons wiggle, a
+  minus badge removes apps, **Done** exits.
+- **Launcher Settings** gear icon is a built-in entry on the home screen, in the App
+  Library and in Spotlight.
 
-**App drawer**
-- Slide-up overlay with live search and a 5-column grid of every installed app.
-- Long-press an app: Add to home / App info / Uninstall.
-- Swipe down (when scrolled to top) or press Back to close.
-- "Settings" entry in the drawer header.
+**Spotlight**
+- Glass search field with Cancel button; live filtering of every app by name.
+- Empty query shows up to 8 Siri Suggestions ordered by how often you launch apps.
+- Tap an app to launch it; long-press for the context menu.
 
-**Settings**
-- Grid columns: 4 or 5.
-- Show app labels (on/off).
-- Show clock widget (on/off).
-- Gradient theme: Midnight, Ocean, Sunset, Forest, Graphite.
-- Wallpaper image picker (system document picker, persisted URI) with a gradient tint;
-  Remove button to go back to the gradient.
-- Reset home screen to the default first page.
-- Default launcher status and a button that opens the system Home settings.
+**App Library**
+- Two-column grid of frosted category cards: Suggestions, Social, Games, Entertainment,
+  Creativity, Productivity, Utilities, Other.
+- Each card shows a 3 x 3 preview (up to 8 icons plus a "+N" tile); tap a card to open a
+  folder overlay with every app in that category.
+- Suggestions card orders apps by launch frequency.
+
+**Settings** (iOS-style grouped cards, light `#F2F2F7` / dark `#000000` backgrounds)
+- Dark Appearance, Icon Size (Default / Large), Show App Labels, Show Search Pill,
+  Show Page Dots.
+- Wallpaper: 7 hand-drawn gradient wallpapers (Sky, Sunset, Ocean, Aurora, Midnight,
+  Bloom, Graphite) with selected ring, plus **Choose from Photos** (system document
+  picker, persisted URI) and Remove Photo. Status bar ink and icon labels adapt to
+  wallpaper luminance.
+- Reset Home Layout, Apps on Home count.
+- Default Launcher status with Home Settings shortcut.
 - About.
 
 ## Build
@@ -41,7 +54,8 @@ Built in CI on every push to `main`:
     .github/workflows/build.yml
 
 Steps: JDK 17, preinstalled Android SDK (installs platform 34 + build-tools 34.0.0),
-Gradle 8.7, `gradle assembleDebug`, uploads `basic-launcher-debug` artifact.
+Gradle 8.7, a fixed debug keystore so debug builds keep the same signature,
+`gradle assembleDebug`, uploads the `basic-launcher-debug` artifact.
 
 Local build (JDK 17 + Android SDK 34):
 
@@ -60,11 +74,16 @@ Revert to the previous launcher:
 
 ## Layout
 
-    app/src/main/java/com/imbaconre/basiclauncher/MainActivity.java   home, drawer, settings UI
-    app/src/main/java/com/imbaconre/basiclauncher/Prefs.java          settings + home layout storage
-    app/src/main/java/com/imbaconre/basiclauncher/AppEntry.java       app record
-    app/src/main/AndroidManifest.xml                                   HOME intent filter, <queries>
-    app/src/main/res/values/styles.xml                                 Material theme, accent #7C8CFF
-    app/src/main/res/drawable/ic_launcher_foreground.xml               hand-drawn vector icon
-    app/src/main/res/drawable/ic_drawer.xml                            hand-drawn drawer glyph
-    app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml                 adaptive icon wrapper
+    app/src/main/java/com/imbaconre/basiclauncher/MainActivity.java    home, pages, dock, App Library, Spotlight, folders, context menu, jiggle, gestures
+    app/src/main/java/com/imbaconre/basiclauncher/SettingsPanel.java  iOS-style Settings UI builder
+    app/src/main/java/com/imbaconre/basiclauncher/StatusBarView.java custom status bar drawing
+    app/src/main/java/com/imbaconre/basiclauncher/Drawables.java     gradient wallpapers, rounded icon wrapper, gear icon
+    app/src/main/java/com/imbaconre/basiclauncher/Prefs.java         settings, home layout, usage counters
+    app/src/main/java/com/imbaconre/basiclauncher/AppEntry.java      app record
+    app/src/main/AndroidManifest.xml                                  HOME intent filter, <queries>
+    app/src/main/res/values/styles.xml                                Material no-action-bar theme, accent #007AFF
+    app/src/main/res/drawable/ic_search.xml                           hand-drawn vector icons
+    app/src/main/res/drawable/ic_mic.xml
+    app/src/main/res/drawable/ic_chevron_right.xml
+    app/src/main/res/drawable/ic_launcher_foreground.xml              hand-drawn app icon
+    app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml                adaptive icon wrapper

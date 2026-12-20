@@ -10,15 +10,43 @@ public class Prefs {
     private final SharedPreferences sp;
 
     public Prefs(Context context) {
-        sp = context.getSharedPreferences("launcher", Context.MODE_PRIVATE);
+        sp = context.getSharedPreferences("launcher2", Context.MODE_PRIVATE);
     }
 
-    public int getColumns() {
-        return sp.getInt("columns", 4);
+    public int getWallpaperIndex() {
+        return sp.getInt("wp_index", 0);
     }
 
-    public void setColumns(int value) {
-        sp.edit().putInt("columns", value).apply();
+    public void setWallpaperIndex(int value) {
+        sp.edit().putInt("wp_index", value).apply();
+    }
+
+    public String getCustomWallpaper() {
+        return sp.getString("wp_custom", null);
+    }
+
+    public void setCustomWallpaper(String uri) {
+        if (uri == null) {
+            sp.edit().remove("wp_custom").apply();
+        } else {
+            sp.edit().putString("wp_custom", uri).apply();
+        }
+    }
+
+    public boolean isDark() {
+        return sp.getBoolean("dark", false);
+    }
+
+    public void setDark(boolean value) {
+        sp.edit().putBoolean("dark", value).apply();
+    }
+
+    public boolean isLargeIcons() {
+        return sp.getBoolean("large_icons", false);
+    }
+
+    public void setLargeIcons(boolean value) {
+        sp.edit().putBoolean("large_icons", value).apply();
     }
 
     public boolean showLabels() {
@@ -29,32 +57,20 @@ public class Prefs {
         sp.edit().putBoolean("labels", value).apply();
     }
 
-    public boolean showClock() {
-        return sp.getBoolean("clock", true);
+    public boolean showSearchPill() {
+        return sp.getBoolean("search_pill", true);
     }
 
-    public void setShowClock(boolean value) {
-        sp.edit().putBoolean("clock", value).apply();
+    public void setShowSearchPill(boolean value) {
+        sp.edit().putBoolean("search_pill", value).apply();
     }
 
-    public int getTheme() {
-        return sp.getInt("theme", 0);
+    public boolean showDots() {
+        return sp.getBoolean("dots", true);
     }
 
-    public void setTheme(int value) {
-        sp.edit().putInt("theme", value).apply();
-    }
-
-    public String getWallpaper() {
-        return sp.getString("wallpaper", null);
-    }
-
-    public void setWallpaper(String uri) {
-        if (uri == null) {
-            sp.edit().remove("wallpaper").apply();
-        } else {
-            sp.edit().putString("wallpaper", uri).apply();
-        }
+    public void setShowDots(boolean value) {
+        sp.edit().putBoolean("dots", value).apply();
     }
 
     public boolean isHomeCustomized() {
@@ -87,5 +103,13 @@ public class Prefs {
 
     public void resetHome() {
         sp.edit().remove("home_apps").putBoolean("home_custom", false).apply();
+    }
+
+    public int getUsage(String key) {
+        return sp.getInt("use_" + key, 0);
+    }
+
+    public void recordUsage(String key) {
+        sp.edit().putInt("use_" + key, getUsage(key) + 1).apply();
     }
 }
